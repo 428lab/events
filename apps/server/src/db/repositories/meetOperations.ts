@@ -13,6 +13,7 @@ function eligible(scan: boolean) {
   return `WITH input AS (SELECT ? scanner,? target,? admins,? candidates,? now), eligible AS (
     SELECT e.id,e.title,e.visibility,e.starts_at,e.attendance_check,mv.role scanner_role,mt.role target_role,
       json_extract(j.value,'$.meetId') meet_id,json_extract(j.value,'$.noticeId') notice_id,
+      json_extract(j.value,'$.scannerNoticeId') scanner_notice_id,
       json_extract(j.value,'$.meetCreated') remove_meet,json_extract(j.value,'$.attendedMe') remove_me,
       json_extract(j.value,'$.attendedTarget') remove_target
     FROM input i,json_each(i.candidates) j JOIN event e ON e.id=json_extract(j.value,'$.eventId')
@@ -35,11 +36,29 @@ export async function visibleMeetResults(scanner: string, target: string, events
   const ids=new Set(rows.map(r=>r.id));return events.filter(e=>ids.has(e.eventId));
 }
 
-/** 出会いのお知らせは読み取られた側（i.target）の言語 (#352) */
-const meetLang = recipientLanguageSql("i.target");
+/** 出会いのお知らせ (#330)。読み取られた側（target）と読み取った側（scanner）の両方に出す
+ * （オーナー決定 2026-11-28「出会った通知を両方に」）。宛先ごとに、宛先の言語 (#352)・
+ * 主語（相手）・リンク（相手のプロフィール）を入れ替えて同じ形で作る。
+ * 受付完了の一文は、スタッフに読まれて受付が済んだ側（その宛先が attended_at=now になった側）にだけ付く */
+function meetNoticeSql(cte: string, to: "target" | "scanner") {
+  const from = to === "target" ? "scanner" : "target";
+  const lang = recipientLanguageSql(`i.${to}`);
+  const id = to === "target" ? "e.notice_id" : "e.scanner_notice_id";
+  return `${cte} INSERT INTO notification(id,user_id,type,title,body,link,read_at,created_at,event_id,actor_id)
+      SELECT ${id},i.${to},'meet',CASE WHEN e.visibility='public' THEN
+        ${sqlNotice(lang, "meetTitleNamed", { name: `(SELECT COALESCE(global_name,username) FROM user WHERE id=i.${from})` })}
+        ELSE ${sqlNotice(lang, "meetTitle")} END,
+        CASE WHEN e.visibility<>'public' THEN ${sqlNotice(lang, "meetBodyPrivate")}
+          WHEN e.attendance_check=1 AND e.${from}_role='staff' AND e.id=(${attendanceChoice})
+            AND EXISTS(SELECT 1 FROM event_member m WHERE m.event_id=e.id AND m.user_id=i.${to} AND m.attended_at=i.now)
+          THEN ${sqlNotice(lang, "meetBodyCheckedIn", { event: "e.title" })} ELSE ${sqlNotice(lang, "quoted", { text: "e.title" })} END,
+        CASE WHEN e.visibility='public' THEN ? ELSE '/events/'||e.id END,0,i.now,e.id,i.${from}
+      FROM eligible e,input i WHERE EXISTS(SELECT 1 FROM event_meet m WHERE m.id=e.meet_id)`;
+}
 
-export async function scanMeetBatch(scanner: string,target: string,eventIds: string[],now: number,actorPath: string) {
-  const candidates=eventIds.map(eventId=>({eventId,meetId:crypto.randomUUID(),noticeId:crypto.randomUUID()}));
+/** actorPath は宛先から見た相手のプロフィールURL。[読まれた側宛て（=読んだ人）, 読んだ側宛て（=読まれた人）] */
+export async function scanMeetBatch(scanner: string,target: string,eventIds: string[],now: number,actorPaths: [string,string]) {
+  const candidates=eventIds.map(eventId=>({eventId,meetId:crypto.randomUUID(),noticeId:crypto.randomUUID(),scannerNoticeId:crypto.randomUUID()}));
   const args=[scanner,target,adminIds(),JSON.stringify(candidates),now], cte=eligible(true), db=getDb();
   const statements=[
     `${cte} INSERT INTO event_meet(id,event_id,user_low,user_high,created_at)
@@ -49,25 +68,17 @@ export async function scanMeetBatch(scanner: string,target: string,eventIds: str
       WHERE user_id=(SELECT ${me?"scanner":"target"} FROM input) AND attended=0
         AND event_id IN (SELECT id FROM eligible WHERE attendance_check=1 AND ${me?"target_role":"scanner_role"}='staff'
           AND id=(${attendanceChoice})) RETURNING event_id`),
-    `${cte} INSERT INTO notification(id,user_id,type,title,body,link,read_at,created_at,event_id,actor_id)
-      SELECT e.notice_id,i.target,'meet',CASE WHEN e.visibility='public' THEN
-        ${sqlNotice(meetLang, "meetTitleNamed", { name: "(SELECT COALESCE(global_name,username) FROM user WHERE id=i.scanner)" })}
-        ELSE ${sqlNotice(meetLang, "meetTitle")} END,
-        CASE WHEN e.visibility<>'public' THEN ${sqlNotice(meetLang, "meetBodyPrivate")}
-          WHEN e.attendance_check=1 AND e.scanner_role='staff' AND e.id=(${attendanceChoice})
-            AND EXISTS(SELECT 1 FROM event_member m WHERE m.event_id=e.id AND m.user_id=i.target AND m.attended_at=i.now)
-          THEN ${sqlNotice(meetLang, "meetBodyCheckedIn", { event: "e.title" })} ELSE ${sqlNotice(meetLang, "quoted", { text: "e.title" })} END,
-        CASE WHEN e.visibility='public' THEN ? ELSE '/events/'||e.id END,0,i.now,e.id,i.scanner
-      FROM eligible e,input i WHERE EXISTS(SELECT 1 FROM event_meet m WHERE m.id=e.meet_id)`,
+    meetNoticeSql(cte, "target"),
+    meetNoticeSql(cte, "scanner"),
     `${cte} SELECT id,title FROM eligible ORDER BY starts_at,id`,
   ];
-  const results=await db.batch(statements.map((sql,index)=>db.prepare(sql).bind(...args,...(index===3?[actorPath]:[]))));
+  const results=await db.batch(statements.map((sql,index)=>db.prepare(sql).bind(...args,...(index===3?[actorPaths[0]]:index===4?[actorPaths[1]]:[]))));
   const changed=(index:number)=>new Set((results[index]!.results as {event_id:string}[]).map(r=>r.event_id));
   const created=changed(0),mine=changed(1),theirs=changed(2);
-  const events=(results[4]!.results as {id:string;title:string}[]).map(e=>({eventId:e.id,title:e.title,meetCreated:created.has(e.id),attendedMe:mine.has(e.id),attendedTarget:theirs.has(e.id)}));
+  const events=(results[5]!.results as {id:string;title:string}[]).map(e=>({eventId:e.id,title:e.title,meetCreated:created.has(e.id),attendedMe:mine.has(e.id),attendedTarget:theirs.has(e.id)}));
   const wrote=created.size+mine.size+theirs.size>0;
   // Only transaction-created notifications are delivered, never the initial pairs.
-  try { await notificationsRepo.deliverMeetNotifications(candidates.map(c=>c.noticeId)); }
+  try { await notificationsRepo.deliverMeetNotifications(candidates.flatMap(c=>[c.noticeId,c.scannerNoticeId])); }
   catch (error) { console.error("meet notification delivery failed",error); }
   return {events,wrote};
 }
@@ -84,8 +95,9 @@ export async function undoMeetBatch(scanner: string,target: string,grants: MeetU
       WHERE user_id=(SELECT ${me?'scanner':'target'} FROM input) AND attended=1
         AND event_id IN(SELECT id FROM eligible WHERE ${owned} AND ${me?'remove_me':'remove_target'}=1
           AND ${me?'target_role':'scanner_role'}='staff') RETURNING event_id`,args:[...args,token]})),
-    {sql:`DELETE FROM notification WHERE type='meet' AND user_id=? AND actor_id=? AND created_at>=?
-      AND event_id IN(SELECT id FROM event WHERE access_operation_token=?)`,args:[target,scanner,since,token]},
+    // 取り消しは両方の宛先のお知らせを消す（読まれた側宛て・読んだ側宛て）
+    {sql:`DELETE FROM notification WHERE type='meet' AND ((user_id=? AND actor_id=?) OR (user_id=? AND actor_id=?)) AND created_at>=?
+      AND event_id IN(SELECT id FROM event WHERE access_operation_token=?)`,args:[target,scanner,scanner,target,since,token]},
     {sql:'UPDATE event SET access_operation_token=NULL WHERE access_operation_token=?',args:[token]},
   ];
   const result=await db.batch(stmts.map(s=>db.prepare(s.sql).bind(...s.args)));

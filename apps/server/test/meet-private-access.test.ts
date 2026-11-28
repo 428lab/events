@@ -43,7 +43,7 @@ it('post-write revocation hides response/undo and actor-linked notification with
  const a=await user(),b=await user(),e=await event(a,b),qr=await token(b);
  vi.spyOn(notificationsRepo,'deliverMeetNotifications').mockImplementationOnce(async()=>{await revoke(e,a);});
  const r=await request('/scan',a,{token:qr});expect(r.status).toBe(409);expect(await r.json()).toEqual({error:'no_shared_event'});
- expect(await count('event_meet',e)).toBe(1);expect(await count('notification',e)).toBe(1);
+ expect(await count('event_meet',e)).toBe(1);expect(await count('notification',e)).toBe(2);// 両方に出す（読まれた側・読んだ側）
  expect(await notificationsRepo.listByUser(b.id)).toEqual([]);expect(await notificationsRepo.countByUser(b.id)).toBe(0);expect(await notificationsRepo.unreadCount(b.id)).toBe(0);
  expect(await (await request('/scan',a,{token:qr})).json()).toEqual({error:'used'});
 });
@@ -53,7 +53,7 @@ it('undo requalifies both users and only removes notices/history for still-visib
  const scan=await request('/scan',a,{token:qr});const body=await scan.json() as any;expect(scan.status).toBe(200);
  await revoke(hidden,b);const r=await request('/undo',a,{undoToken:body.undoToken});expect(r.status).toBe(200);expect((await r.json() as any).undone).toBe(1);
  expect(await count('event_meet',hidden)).toBe(1);expect(await count('event_meet',pub)).toBe(0);
- expect(await count('notification',hidden)).toBe(1);expect(await count('notification',pub)).toBe(0);
+ expect(await count('notification',hidden)).toBe(2);expect(await count('notification',pub)).toBe(0);
  expect(await (await request('/undo',a,{undoToken:body.undoToken})).json()).toEqual({undone:0,attendanceRevoked:false});
 });
 it('diagnostics do not use inaccessible events as timing or pending evidence',async()=>{
@@ -72,7 +72,7 @@ it('batch error rolls back meet/attendance/notice and releases only claimed nonc
 });
 it('scanner revocation after receiving undo token preserves private history and hides all changes',async()=>{
  const a=await user(),b=await user(),e=await event(a,b),qr=await token(b);const first=await request('/scan',a,{token:qr});const body=await first.json() as any;
- await revoke(e,a);expect(await(await request('/undo',a,{undoToken:body.undoToken})).json()).toEqual({undone:0,attendanceRevoked:false});expect(await count('event_meet',e)).toBe(1);expect(await count('notification',e)).toBe(1);
+ await revoke(e,a);expect(await(await request('/undo',a,{undoToken:body.undoToken})).json()).toEqual({undone:0,attendanceRevoked:false});expect(await count('event_meet',e)).toBe(1);expect(await count('notification',e)).toBe(2);
 });
 it('public visibility does not bypass active-target qualification after selection',async()=>{
  const a=await user(),b=await user(),e=await event(a,b,'public'),qr=await token(b);const original=eventMeetsRepo.meetablePairsBetween.bind(eventMeetsRepo);

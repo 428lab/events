@@ -269,7 +269,7 @@ i18n 第3段階で `"{actor} さんが…"` の値として要るのも、ちょ
 |---|---|---|
 | `routes/follows.ts` `notifyFollowersOnPublish` | `followee_created_event` | `event.createdBy` |
 | `routes/follows.ts` `notifyFollowersOnJoin` | `followee_joined_event` | 参加した `userId` |
-| `routes/eventMeets.ts` `notifyMeet` | `meet` | 読み取った側 `me.id` |
+| `routes/eventMeets.ts` `notifyMeet` | `meet` | 相手（読み取られた側宛ては読み取った側、読み取った側宛ては読み取られた側。2026-11-28 から両方に出す） |
 | `routes/eventStaffInvites.ts` `notifyInvited` | `staff_invite` | `inviter.id`（本文に招待者名） |
 | `routes/eventStaffInvites.ts` `notifyInviteResult` | `staff_invite_result` | `respondent.id`（本文に応答者名） |
 
