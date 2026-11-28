@@ -34,6 +34,7 @@ function Probe({ event }: { event: Event | null }) {
       <span data-testid="ended">{String(timing.ended)}</span>
       <span data-testid="closed">{String(timing.registrationClosed)}</span>
       <span data-testid="remaining">{timing.deadlineRemaining}</span>
+      <span data-testid="meet">{String(timing.meetWindowOpen)}</span>
     </div>
   );
 }
@@ -106,5 +107,32 @@ describe("開いたままのページ", () => {
     });
 
     expect(read("closed")).toBe("true");
+  });
+});
+
+describe("出会いを記録できる時間帯（イベント画面の出会いQRボタン）", () => {
+  // サーバーの記録の判定と同じ「開始30分前〜終了2時間後」。ずれるとボタンを押しても記録されない
+  it("開始30分前ちょうどから出る", () => {
+    draw(ev({ startsAt: NOW + 30 * 60000, endsAt: NOW + 5 * HOUR }));
+    expect(read("meet")).toBe("true");
+  });
+
+  it("開始31分前はまだ出ない", () => {
+    draw(ev({ startsAt: NOW + 31 * 60000, endsAt: NOW + 5 * HOUR }));
+    expect(read("meet")).toBe("false");
+  });
+
+  it("終了2時間後までは出て、それを過ぎると消える", () => {
+    draw(ev({ startsAt: NOW - 5 * HOUR, endsAt: NOW - 2 * HOUR }));
+    expect(read("meet")).toBe("true");
+    act(() => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(read("meet")).toBe("false");
+  });
+
+  it("日程調整中は出ない", () => {
+    draw(ev({ scheduling: true }));
+    expect(read("meet")).toBe("false");
   });
 });

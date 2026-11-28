@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Event } from "@eventer/shared";
+import { isMeetWindowOpen, type Event } from "@eventer/shared";
 import { formatRemaining } from "./format.js";
 
 /** 残り時間を強調に切り替える境目（締切24時間前） */
@@ -12,6 +12,8 @@ export interface EventTiming {
   registrationClosed: boolean;
   /** 締切24時間前を切ったときだけ残り時間。それ以外は空文字 */
   deadlineRemaining: string;
+  /** いま出会いを記録できる時間帯か（開始30分前〜終了2時間後）。サーバーの記録の判定と同じ値 */
+  meetWindowOpen: boolean;
   /** 時計を今に進める。サーバーに締切・終了で断られた直後に呼ぶ */
   refresh: () => void;
 }
@@ -47,6 +49,7 @@ export function useEventTiming(event: Event | null | undefined): EventTiming {
     ended,
     registrationClosed,
     deadlineRemaining,
+    meetWindowOpen: event ? isMeetWindowOpen(event, now) : false,
     refresh: () => setNow(Date.now()),
   };
 }

@@ -3,10 +3,9 @@ import { adminIds } from "./eventAccessInvites.js";
 import type { MeetableEvent, MeetRankingBlindRow, MeetRevealInput } from "@eventer/shared";
 import { batch, many, one, runCount } from "../client.js";
 
-/** 開始30分前から「出会った」を受け付ける（開場・受付中の読み合いを想定） */
-export const MEET_WINDOW_BEFORE_MS = 30 * 60_000;
-/** 終了2時間後まで受け付ける（懇親会・撤収中の読み合いを想定） */
-export const MEET_WINDOW_AFTER_MS = 2 * 60 * 60_000;
+import { MEET_WINDOW_AFTER_MS, MEET_WINDOW_BEFORE_MS } from "@eventer/shared";
+/** 記録できる時間帯の値は shared に置く（イベント画面の「出会いQR」ボタンも同じ値を使う） */
+export { MEET_WINDOW_AFTER_MS, MEET_WINDOW_BEFORE_MS };
 
 /** 共通イベント1件ぶんの、両者のイベント内ロールと出席状況 (#330)。
  * 出席の自動付与（相手が staff なら読み取った側を出席にする）の判断に使う */
