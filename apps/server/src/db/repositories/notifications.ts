@@ -100,13 +100,6 @@ const insertNoticeSql = `WITH notification AS (SELECT ?2 id,?3 user_id,?4 type,?
     created_at,actor_id,event_id FROM notification WHERE ${visibleSql}`;
 
 export const notificationsRepo = {
-  async deliverMeetNotifications(ids: string[]): Promise<void> {
-    const rows=await many<{user_id:string;actor_id:string;event_id:string;title:string;body:string;link:string}>(
-      `SELECT * FROM notification WHERE id IN(SELECT value FROM json_each(?2)) AND ${visibleSql}`, adminIds(),JSON.stringify(ids));
-    await Promise.all(rows.map(n=>deferBackground(sendNotificationEmailIfOptedIn(n.user_id,n.title,n.body,n.link,
-      {authorizationEventId:n.event_id,authorizationActorId:n.actor_id,notificationType:"meet"}))));
-  },
-
   async create(
     userId: string,
     type: NotificationType,

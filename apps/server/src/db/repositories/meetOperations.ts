@@ -5,7 +5,6 @@ import { getDb, many } from "../client.js";
 import { eventPairViewSql } from "../../auth/eventAccess.js";
 import { adminIds } from "./eventAccessInvites.js";
 import { MEET_WINDOW_BEFORE_MS, MEET_WINDOW_AFTER_MS } from "./eventMeets.js";
-import { notificationsRepo } from "./notifications.js";
 
 /** Every statement re-evaluates the same current qualifications in ONE batch.
  * Candidate IDs/grant flags are data, never permission. */
@@ -77,9 +76,8 @@ export async function scanMeetBatch(scanner: string,target: string,eventIds: str
   const created=changed(0),mine=changed(1),theirs=changed(2);
   const events=(results[5]!.results as {id:string;title:string}[]).map(e=>({eventId:e.id,title:e.title,meetCreated:created.has(e.id),attendedMe:mine.has(e.id),attendedTarget:theirs.has(e.id)}));
   const wrote=created.size+mine.size+theirs.size>0;
-  // Only transaction-created notifications are delivered, never the initial pairs.
-  try { await notificationsRepo.deliverMeetNotifications(candidates.flatMap(c=>[c.noticeId,c.scannerNoticeId])); }
-  catch (error) { console.error("meet notification delivery failed",error); }
+  // 出会いのお知らせはベルだけで、メールは送らない（オーナー決定 2026-11-28。出会いは数が多く、
+  // 送信サービスの1日の上限を食い潰すため）
   return {events,wrote};
 }
 

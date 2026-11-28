@@ -5,6 +5,7 @@ import { meetScanRoutes } from '../src/routes/eventMeets.js';
 import { eventMeetsRepo } from '../src/db/repositories/eventMeets.js';
 import { notificationsRepo } from '../src/db/repositories/notifications.js';
 import { verifyUndoToken } from '../src/lib/meetToken.js';
+import { eventSignal } from '../src/lib/eventSignal.js';
 const sql=(q:string,...v:unknown[])=>env.DB.prepare(q).bind(...v).run();
 async function user(){const id=crypto.randomUUID(),sid=crypto.randomUUID();await sql('INSERT INTO user(id,discord_id,username,created_at) VALUES(?,?,?,1)',id,id,id);await sql('INSERT INTO session(id,user_id,expires_at) VALUES(?,?,?)',sid,id,Date.now()+86400000);return {id,cookie:`eventer_session=${sid}`};}
 type Actor=Awaited<ReturnType<typeof user>>;
@@ -41,7 +42,8 @@ it('mixed shared events exclude revoked private event from results and signed un
 });
 it('post-write revocation hides response/undo and actor-linked notification without undoing committed history',async()=>{
  const a=await user(),b=await user(),e=await event(a,b),qr=await token(b);
- vi.spyOn(notificationsRepo,'deliverMeetNotifications').mockImplementationOnce(async()=>{await revoke(e,a);});
+ // 書き込みの直後（結果を返す前の見える範囲の確認より前）に取り消す。出会いの合図の送信がその位置にある
+ vi.spyOn(eventSignal,'publishRefetchThrottled').mockImplementationOnce(async()=>{await revoke(e,a);});
  const r=await request('/scan',a,{token:qr});expect(r.status).toBe(409);expect(await r.json()).toEqual({error:'no_shared_event'});
  expect(await count('event_meet',e)).toBe(1);expect(await count('notification',e)).toBe(2);// 両方に出す（読まれた側・読んだ側）
  expect(await notificationsRepo.listByUser(b.id)).toEqual([]);expect(await notificationsRepo.countByUser(b.id)).toBe(0);expect(await notificationsRepo.unreadCount(b.id)).toBe(0);
