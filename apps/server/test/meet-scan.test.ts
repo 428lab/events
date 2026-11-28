@@ -732,6 +732,20 @@ describe("読み取りの取り消し (#330)", () => {
     expect(await meetCount(eventId)).toBe(1);
     expect(await attendedInDb(eventId, p.userId)).toBe(1);
     expect(await meetNotificationCount(staff.userId)).toBe(1);
+    // 読み取った側にも出る（両方に出す。2026-11-28）。主語は相手、リンクは相手のプロフィール
+    expect(await meetNotificationCount(p.userId)).toBe(1);
+    const mine = await env.DB.prepare(
+      "SELECT actor_id, link, body FROM notification WHERE user_id = ? AND type = 'meet'",
+    )
+      .bind(p.userId)
+      .first<{ actor_id: string; link: string; body: string }>();
+    expect(mine?.actor_id).toBe(staff.userId);
+    expect(mine?.link).toMatch(/^\/users\//);
+    expect(mine?.link).not.toBe((await env.DB.prepare(
+      "SELECT link FROM notification WHERE user_id = ? AND type = 'meet'",
+    ).bind(staff.userId).first<{ link: string }>())?.link);
+    // スタッフに読まれて受付が済んだのは読み取った参加者のほう（スタッフ宛てには付かない一文）
+    expect(mine?.body).toContain("受付");
 
     const undoRes = await undo(p.cookie, body.undoToken);
     expect(undoRes.status).toBe(200);
@@ -743,8 +757,9 @@ describe("読み取りの取り消し (#330)", () => {
     expect(undoBody.attendanceRevoked).toBe(true);
     expect(await meetCount(eventId)).toBe(0);
     expect(await attendedInDb(eventId, p.userId)).toBe(0);
-    // 取り消したのに「出会いました」が残っていると読み手が混乱する
+    // 取り消したのに「出会いました」が残っていると読み手が混乱する。両方から消える
     expect(await meetNotificationCount(staff.userId)).toBe(0);
+    expect(await meetNotificationCount(p.userId)).toBe(0);
   });
 
   it("それより前の、別の機会に届いた通知には触らない", async () => {

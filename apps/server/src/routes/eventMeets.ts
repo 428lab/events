@@ -280,7 +280,7 @@ meetScanRoutes.post("/scan", zValidator("json", meetScanInput), async (c) => {
 
   let result;
   try {
-    result = await scanMeetBatch(me.id,target.id,pairs.map(p=>p.id),now,`/users/${encodeURIComponent(me.username)}`);
+    result = await scanMeetBatch(me.id,target.id,pairs.map(p=>p.id),now,[`/users/${encodeURIComponent(me.username)}`,`/users/${encodeURIComponent(target.username)}`]);
   } catch (error) {
     await releaseMeetToken(verified.nonce);
     throw error;
