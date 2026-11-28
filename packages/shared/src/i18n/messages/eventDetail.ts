@@ -50,6 +50,7 @@ const ja = {
   /** 参加まわりの操作 */
   myStatus: "参加状態: {{status}}",
   entranceQr: "入場QR",
+  meetQr: "出会いQR",
   editSurveyAnswers: "アンケート回答を編集",
   endedChip: "このイベントは終了しました",
   closedChip: "募集は締め切りました",
@@ -195,6 +196,7 @@ const en: Record<keyof typeof ja, string> = {
 
   myStatus: "Your status: {{status}}",
   entranceQr: "Entry QR",
+  meetQr: "Meet QR",
   editSurveyAnswers: "Edit survey answers",
   endedChip: "This event has ended",
   closedChip: "Registration is closed",

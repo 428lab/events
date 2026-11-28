@@ -21,7 +21,7 @@ export const CHAT_RELAY_URL_PATTERN = /^wss:\/\/[a-zA-Z0-9.-]+(:\d+)?(\/\S*)?$/;
  * - 終わり: 終了の何分後まで（`chatCloseAfterMinutes`）
  *
  * 既定は従来の「開始30分前〜終了2時間後」。値は出会った記録 (#189) の
- * MEET_WINDOW_BEFORE_MS / MEET_WINDOW_AFTER_MS（apps/server/src/db/repositories/eventMeets.ts）
+ * MEET_WINDOW_BEFORE_MS / MEET_WINDOW_AFTER_MS（packages/shared/src/eventMeets.ts）
  * と同じ窓で、マイグレーション 0106 の列の既定値とも一致させてある */
 export const CHAT_OPEN_BEFORE_DEFAULT_MINUTES = 30;
 export const CHAT_CLOSE_AFTER_DEFAULT_MINUTES = 120;

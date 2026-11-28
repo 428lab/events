@@ -32,6 +32,7 @@ import { EventMaterials } from "../components/EventMaterials.js";
 import { EventFeedback } from "../components/EventFeedback.js";
 import { EventQa } from "../components/EventQa.js";
 import { MeetRankingPanel } from "../components/MeetRanking.js";
+import { MeetQrButton } from "../components/MeetQrButton.js";
 import { MeetPrizePanel } from "../components/MeetPrizes.js";
 import { BingoPanel } from "../components/BingoCard.js";
 import { useBingoState } from "../api/bingoHooks.js";
@@ -215,6 +216,8 @@ export function EventDetailPage() {
           <ShareButton slug={event.slug} title={event.title} />
           {/* 入場QRはファーストビューに出す（受付でスクロールして探させない）。条件は EntranceQrButton */}
           <EntranceQrButton eventId={id} event={event} ended={timing.ended} variant="contained" />
+          {/* 出会いのQRもファーストビューから開く。確定メンバーで、記録できる時間帯だけ */}
+          <MeetQrButton show={canChat && timing.meetWindowOpen} />
           {/* 運営の入口 (#613)。出す条件と中身は EventStaffActions が全部持つ */}
           <EventStaffActions eventId={id} event={event} myRole={myRole} canManageSchedule={Boolean(data.canManageSchedule)}
             canManageAccess={Boolean(data.canManageAccess)} chatAvailable={chatAvailable} timing={timing}

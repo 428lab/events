@@ -10,6 +10,19 @@ import type { EventSignalSource } from "./eventSignal.js";
  * 量産できてしまうため（XPは相手にも入る）。
  */
 
+/** 開始30分前から「出会った」を受け付ける（開場・受付中の読み合いを想定）。
+ * サーバーの記録の判定（eventMeets / meetOperations）と、イベント画面の「出会いQR」ボタンを
+ * 出す時間帯が、どちらもこの値を使う */
+export const MEET_WINDOW_BEFORE_MS = 30 * 60_000;
+/** 終了2時間後まで受け付ける（懇親会・撤収中の読み合いを想定） */
+export const MEET_WINDOW_AFTER_MS = 2 * 60 * 60_000;
+
+/** いま出会いを記録できる時間帯か（開始30分前〜終了2時間後）。日程未確定（0）は対象外 */
+export function isMeetWindowOpen(event: { startsAt: number; endsAt: number; scheduling?: boolean }, now: number): boolean {
+  if (event.scheduling || event.startsAt <= 0 || event.endsAt <= 0) return false;
+  return now >= event.startsAt - MEET_WINDOW_BEFORE_MS && now <= event.endsAt + MEET_WINDOW_AFTER_MS;
+}
+
 /** 出会いを記録できる共通イベント（両者が確定メンバーの開催中イベント） */
 export const meetableEventSchema = z.object({
   id: z.string(),
