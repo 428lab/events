@@ -30,6 +30,29 @@ export const meetableEventSchema = z.object({
 });
 export type MeetableEvent = z.infer<typeof meetableEventSchema>;
 
+/** 出会った人数・印を出してよい時期か (#733)。開始30分前から出し、終了後も残す。日程未確定（0）は対象外 */
+export function isMeetProgressVisible(event: { startsAt: number; scheduling?: boolean }, now: number): boolean {
+  if (event.scheduling || event.startsAt <= 0) return false;
+  return now >= event.startsAt - MEET_WINDOW_BEFORE_MS;
+}
+
+/** 出会った人数 (#733)。分母は自分以外の確定メンバー（スタッフ・審査員を含む）。
+ * 参加者一覧の件数とイベント画面上部の1行が同じ数え方をするよう、ここ1か所に置く */
+export function meetProgress(
+  members: readonly { status: string; userId: string }[],
+  partnerIds: ReadonlySet<string>,
+  selfUserId: string | undefined,
+): { total: number; met: number } {
+  const others = members.filter((m) => m.status === "confirmed" && m.userId !== selfUserId);
+  return { total: others.length, met: others.filter((m) => partnerIds.has(m.userId)).length };
+}
+
+/** GET /api/events/:id/meets/mine のレスポンス (#733)。自分が出会った相手の ID だけ（名前・アイコンは含めない）。
+ * 呼べるのはイベントを閲覧できる確定メンバーだけ */
+export interface MyMeetPartners {
+  userIds: string[];
+}
+
 /** ---- 読み取ったその場で確定する出会い (#330) ---- */
 
 /** GET /api/meet/token のレスポンス。QRに載せる使い切りトークン。

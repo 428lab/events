@@ -1,9 +1,10 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import {
   Alert,
   Avatar,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -15,13 +16,15 @@ import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import EggIcon from "@mui/icons-material/Egg";
 import HourglassBottomIcon from "@mui/icons-material/HourglassBottom";
 import LockIcon from "@mui/icons-material/Lock";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { meetProgress } from "@eventer/shared";
 import { Markdown } from "../components/Markdown.js";
 import { SchedulePanel } from "../components/SchedulePanel.js";
 import { ShareButton } from "../components/ShareButton.js";
 import { EntranceQrButton } from "../components/EntranceQrButton.js";
 import { AddToCalendarButton } from "../components/AddToCalendarButton.js";
-import { eventImageUrl, useEvent, useMe, type EventCommunityRef } from "../api/hooks.js";
+import { eventImageUrl, useEvent, useEventMembers, useMe, type EventCommunityRef } from "../api/hooks.js";
+import { useMyMeetPartners } from "../api/eventMeetHooks.js";
 import { useEventChatAccess } from "../lib/useEventChatAccess.js";
 import { useContestAnchor } from "../lib/useContestAnchor.js";
 import { useEventTiming } from "../lib/useEventTiming.js";
@@ -43,7 +46,7 @@ import { EventAwards } from "../components/EventAwards.js";
 import { WarikanSummaryCard } from "../components/WarikanSummaryCard.js";
 import { useWarikan } from "../api/warikanHooks.js";
 import { EventJoinPanel } from "../components/EventJoinPanel.js";
-import { EventMemberList } from "../components/EventMemberList.js";
+import { EventMemberList, type MeetFilter } from "../components/EventMemberList.js";
 import { EventDetailSidebar } from "../components/EventDetailSidebar.js";
 import { EventSubmissions } from "../components/EventSubmissions.js";
 import { PresentedDecks } from "../components/PresentedDecks.js";
@@ -57,6 +60,47 @@ import {
   roleLabel,
   venueLabel,
 } from "../lib/format.js";
+
+/** 参加者一覧の出会いの絞り込み `?meets=` (#733)。知らない値は「すべて」 */
+const MEET_FILTERS: readonly MeetFilter[] = ["all", "met", "unmet"];
+function parseMeetFilter(value: string | null): MeetFilter {
+  return MEET_FILTERS.find((f) => f === value) ?? "all";
+}
+
+/** 到着後、上のカードが遅れて伸びても位置を追従する時間（ミリ秒） */
+const PARTICIPANTS_FOLLOW_MS = 3000;
+
+/** `#participants` へのスクロール (#733)。一覧のデータが揃ってから飛び、上のコンテンツ
+ * （画像・タイムテーブル等）が後から伸びても、到着後しばらくは ResizeObserver で位置を合わせ直す。
+ * 利用者が自分でスクロールし始めたら追従をやめる */
+function useParticipantsAnchor(ready: boolean) {
+  const { hash, key } = useLocation();
+  useEffect(() => {
+    if (!ready || hash !== "#participants") return;
+    const target = document.getElementById("participants");
+    if (!target) return;
+    const scroll = () => target.scrollIntoView?.({ block: "start" });
+    scroll();
+    target.focus({ preventScroll: true });
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(scroll);
+    observer.observe(document.body);
+    const stop = () => {
+      observer.disconnect();
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+      window.removeEventListener("keydown", stop);
+    };
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("touchstart", stop, { passive: true });
+    window.addEventListener("keydown", stop);
+    const timer = setTimeout(stop, PARTICIPANTS_FOLLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [hash, key, ready]);
+}
 
 /** Nostrチャット (#199)。nostr-tools（暗号ライブラリ）が大きいため遅延読み込みで分離する */
 const EventChat = lazy(() =>
@@ -83,6 +127,27 @@ export function EventDetailPage() {
   useRecordView(id, data?.event.status === "published");
 
   useContestAnchor("contest-operations", Boolean(data));
+
+  // 出会った人・まだの人 (#733)。確定メンバー本人に、開始30分前から（終了後も）出す。
+  // 「まだ」の絞り込みと上部の1行は、記録できる時間帯（終了2時間後まで）だけ
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { data: members } = useEventMembers(id, true);
+  const meetPartnersEnabled = canChat && timing.meetProgressVisible;
+  const meetPartners = useMyMeetPartners(id, meetPartnersEnabled);
+  const meetPartnerIds = meetPartnersEnabled && meetPartners.data ? new Set(meetPartners.data.userIds) : null;
+  const requestedMeetFilter = parseMeetFilter(searchParams.get("meets"));
+  // 期間外・権限外で指定された「まだ」は、黙って「すべて」にする
+  const meetFilter: MeetFilter = requestedMeetFilter === "unmet" && !timing.meetWindowOpen ? "all" : requestedMeetFilter;
+  // 絞り込みの切り替えでも `#participants` を残す。プロフィール等から戻ったとき一覧の位置へ戻れるように
+  const setMeetFilter = (filter: MeetFilter) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("meets", filter);
+    navigate({ pathname: location.pathname, search: `?${next.toString()}`, hash: "#participants" }, { replace: true });
+  };
+  const showUnmetInParticipants = () => setMeetFilter("unmet");
+  useParticipantsAnchor(Boolean(data) && Boolean(members) && (!meetPartnersEnabled || meetPartners.isFetched));
 
   if (isError) {
     return <Alert severity="info">{t("eventDetail.notFound")}</Alert>;
@@ -218,6 +283,13 @@ export function EventDetailPage() {
           <EntranceQrButton eventId={id} event={event} ended={timing.ended} variant="contained" />
           {/* 出会いのQRもファーストビューから開く。確定メンバーで、記録できる時間帯だけ */}
           <MeetQrButton show={canChat && timing.meetWindowOpen} />
+          {/* 出会った人数と「まだの人を見る」(#733)。出会いQRと同じ条件（確定メンバー・記録できる時間帯） */}
+          {canChat && timing.meetWindowOpen && meetPartnerIds && members && (
+            <MeetProgressLine
+              {...meetProgress(members, meetPartnerIds, me?.id)}
+              onShowUnmet={showUnmetInParticipants}
+            />
+          )}
           {/* 運営の入口 (#613)。出す条件と中身は EventStaffActions が全部持つ */}
           <EventStaffActions eventId={id} event={event} myRole={myRole} canManageSchedule={Boolean(data.canManageSchedule)}
             canManageAccess={Boolean(data.canManageAccess)} chatAvailable={chatAvailable} timing={timing}
@@ -497,14 +569,47 @@ export function EventDetailPage() {
       {/* 右列は伸ばしたまま（sticky の右列が本文の高さ分だけ動ける） */}
       <Box sx={{ minWidth: 0 }}>
         <EventDetailSidebar>
-          <EventMemberList
-            showManagementActions={false}
-            eventId={id}
-            isStaff={isStaff}
-            attendanceCheck={event.attendanceCheck}
-          />
+          {/* 入口（読み取り結果画面・上部の1行）から #participants で飛んでくる (#733)。
+              #members は運営ページで使っているので別の名前にする */}
+          <Box id="participants" tabIndex={-1} sx={{ scrollMarginTop: 88, outline: "none" }}>
+            <EventMemberList
+              showManagementActions={false}
+              eventId={id}
+              isStaff={isStaff}
+              attendanceCheck={event.attendanceCheck}
+              meetPartnerIds={meetPartnerIds}
+              meetFilter={meetFilter}
+              onMeetFilterChange={setMeetFilter}
+              meetUnmetAvailable={timing.meetWindowOpen}
+              selfUserId={me?.id}
+            />
+          </Box>
         </EventDetailSidebar>
       </Box>
+    </Box>
+  );
+}
+
+/** イベント画面上部の「N人中M人と出会った ・まだの人を見る」の1行 (#733) */
+function MeetProgressLine({
+  total,
+  met,
+  onShowUnmet,
+}: {
+  total: number;
+  met: number;
+  onShowUnmet: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Box sx={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", columnGap: 0.5 }}>
+      <Typography variant="body2" color="text.secondary">
+        {t("eventDetail.meetProgress", { n: total, m: met })}
+        {t("common.dotSeparator")}
+      </Typography>
+      <Button size="small" variant="text" onClick={onShowUnmet} sx={{ minWidth: 0, px: 0.5 }}>
+        {t("eventDetail.meetSeeUnmet")}
+      </Button>
     </Box>
   );
 }

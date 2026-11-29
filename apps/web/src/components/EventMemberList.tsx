@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   Alert,
   Avatar,
+  Box,
   Button,
   Card,
   CardContent,
@@ -10,6 +11,7 @@ import {
   Chip,
   Divider,
   IconButton,
+  LinearProgress,
   List,
   ListItem,
   ListItemAvatar,
@@ -20,6 +22,8 @@ import {
   MenuItem,
   Snackbar,
   Stack,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -30,7 +34,7 @@ import MoreVertIcon from "@mui/icons-material/MoreVert";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import { Link as RouterLink } from "react-router-dom";
 import type { EventMemberWithUser, EventRole, ParticipationSlot } from "@eventer/shared";
-import { EVENT_ROLES } from "@eventer/shared";
+import { EVENT_ROLES, meetProgress } from "@eventer/shared";
 import {
   useEventMembers,
   useEventSlots,
@@ -72,18 +76,37 @@ export function attendanceErrorMessage(err: unknown): string {
   });
 }
 
+/** 参加者一覧の出会いの絞り込み (#733)。URL の `?meets=` と同じ値 */
+export type MeetFilter = "all" | "met" | "unmet";
+
 /** 参加者一覧のカード。人数の見出しと、出席チェックモードの注意書きを添える。
- * 一覧そのものは誰にでも見せ、操作（ロール変更・出席チェック）だけ staff に出す */
+ * 一覧そのものは誰にでも見せ、操作（ロール変更・出席チェック）だけ staff に出す。
+ *
+ * meetPartnerIds を渡したときだけ、出会った人数・「出会った」の印・絞り込みを出す (#733)。
+ * 渡さなければ従来の表示のまま（運営ページなど） */
 export function EventMemberList({
   eventId,
   isStaff,
   showManagementActions = true,
   attendanceCheck,
+  meetPartnerIds = null,
+  meetFilter = "all",
+  onMeetFilterChange,
+  meetUnmetAvailable = false,
+  selfUserId,
 }: {
   eventId: string;
   isStaff: boolean;
   showManagementActions?: boolean;
   attendanceCheck: boolean;
+  /** 自分が出会った相手の ID。null・未指定なら出会いの表示を出さない */
+  meetPartnerIds?: Set<string> | null;
+  meetFilter?: MeetFilter;
+  onMeetFilterChange?: (filter: MeetFilter) => void;
+  /** 「まだ」の絞り込みを出すか（記録できる時間帯だけ）。false で unmet が来たら「すべて」として扱う */
+  meetUnmetAvailable?: boolean;
+  /** 自分のユーザー ID。件数の分母と印から自分を外すのに使う */
+  selfUserId?: string;
 }) {
   const { t } = useTranslation();
   const { data: me } = useMe();
@@ -91,15 +114,32 @@ export function EventMemberList({
   const { data: slots } = useEventSlots(eventId);
   if (!members) return null;
 
+  // 出会い (#733)。分母は自分以外の確定メンバー（スタッフ・審査員を含む）
+  const meetOn = meetPartnerIds !== null;
+  const selfId = selfUserId ?? me?.id;
+  const isMet = (m: EventMemberWithUser) => m.userId !== selfId && meetPartnerIds?.has(m.userId) === true;
+  const { total: othersCount, met: metCount } = meetProgress(members, meetPartnerIds ?? new Set(), selfId);
+  const filter: MeetFilter = !meetOn || (meetFilter === "unmet" && !meetUnmetAvailable) ? "all" : meetFilter;
+  // 絞り込みは枠ごとのまとまりの中にかける。「まだ」は確定メンバーだけで、
+  // 出席チェックのあるイベントでは来場済みを先に、未来場を後ろに並べる
+  const applyFilter = (items: EventMemberWithUser[]): EventMemberWithUser[] => {
+    if (filter === "all") return items;
+    if (filter === "met") return items.filter(isMet);
+    const unmet = items.filter((m) => m.status === "confirmed" && m.userId !== selfId && !isMet(m));
+    return attendanceCheck ? [...unmet.filter((m) => m.attended), ...unmet.filter((m) => !m.attended)] : unmet;
+  };
+  const shown = applyFilter(members);
+  const notArrived = (m: EventMemberWithUser) => filter === "unmet" && attendanceCheck && !m.attended;
+
   // 申込枠と参加状態は別物。抽選前も保存済みの枠でまとめる (#530)。
   // スタッフ等は運営が並べた枠 (assignedSlotId) の下に出す。席は使わない
   const shownSlotId = (m: EventMemberWithUser) => m.slotId ?? m.assignedSlotId ?? null;
   const groups = (slots ?? []).map((slot) => ({
     id: slot.id,
     name: slot.name,
-    members: members.filter((m) => shownSlotId(m) === slot.id),
+    members: applyFilter(members.filter((m) => shownSlotId(m) === slot.id)),
   }));
-  const remaining = members.filter((m) => !slots?.some((slot) => slot.id === shownSlotId(m)));
+  const remaining = applyFilter(members.filter((m) => !slots?.some((slot) => slot.id === shownSlotId(m))));
   const memberList = (items: EventMemberWithUser[], label?: string) => (
     <List dense aria-label={label}>
       {items.map((m) => (
@@ -112,6 +152,8 @@ export function EventMemberList({
           attendanceCheck={attendanceCheck}
           isMe={isMyMembership(m, me)}
           slots={slots ?? []}
+          met={isMet(m)}
+          notArrived={notArrived(m)}
         />
       ))}
     </List>
@@ -140,7 +182,52 @@ export function EventMemberList({
             )}
           </Alert>
         )}
-        {groups.length > 0 ? (
+        {meetOn && (
+          <Box sx={{ mb: 1 }}>
+            <Typography variant="body2" fontWeight={700}>
+              {t("eventDetail.meetProgress", { n: othersCount, m: metCount })}
+            </Typography>
+            <LinearProgress
+              variant="determinate"
+              value={othersCount > 0 ? (metCount / othersCount) * 100 : 0}
+              aria-label={t("eventDetail.meetProgress", { n: othersCount, m: metCount })}
+              sx={{ my: 0.75, height: 6, borderRadius: 3 }}
+            />
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={filter}
+              onChange={(_, value: MeetFilter | null) => {
+                if (value) onMeetFilterChange?.(value);
+              }}
+              aria-label={t("eventDetail.meetFilterLabel")}
+              sx={{
+                "& .MuiToggleButton-root.Mui-selected": {
+                  bgcolor: "primary.main",
+                  color: "primary.contrastText",
+                  "&:hover": { bgcolor: "primary.dark" },
+                },
+              }}
+            >
+              <ToggleButton value="all">{t("eventDetail.meetFilterAll")}</ToggleButton>
+              <ToggleButton value="met">{t("eventDetail.meetFilterMet")}</ToggleButton>
+              {meetUnmetAvailable && (
+                <ToggleButton value="unmet">{t("eventDetail.meetFilterUnmet")}</ToggleButton>
+              )}
+            </ToggleButtonGroup>
+          </Box>
+        )}
+        {meetOn && shown.length === 0 ? (
+          <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: "center" }}>
+            {t(
+              othersCount === 0
+                ? "eventDetail.meetEmptyNoOthers"
+                : filter === "met"
+                  ? "eventDetail.meetEmptyNoneMet"
+                  : "eventDetail.meetEmptyAllMet",
+            )}
+          </Typography>
+        ) : groups.length > 0 ? (
           <>
             {groups.filter((group) => group.members.length > 0).map((group) => (
               <section key={group.id}>
@@ -159,7 +246,7 @@ export function EventMemberList({
               </section>
             )}
           </>
-        ) : memberList(members)}
+        ) : memberList(shown)}
       </CardContent>
     </Card>
   );
@@ -174,6 +261,8 @@ export function MemberRow({
   attendanceCheck,
   isMe,
   slots = [],
+  met = false,
+  notArrived = false,
 }: {
   eventId: string;
   member: EventMemberWithUser;
@@ -183,6 +272,10 @@ export function MemberRow({
   isMe: boolean;
   /** スタッフ等を並べる枠の候補。参加者の行では使わない */
   slots?: ParticipationSlot[];
+  /** 自分が出会った相手の行か (#733)。自分の行には付けない */
+  met?: boolean;
+  /** 「まだ」の絞り込みで、まだ受付していない人か。薄く出して「未来場」を添える (#733) */
+  notArrived?: boolean;
 }) {
   const { t } = useTranslation();
   const setRole = useSetEventMemberRole(eventId);
@@ -246,6 +339,23 @@ export function MemberRow({
 
   const actions = (
         <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flexShrink: 0 }}>
+          {met && (
+            <Chip
+              size="small"
+              color="primary"
+              icon={<CheckIcon />}
+              label={t("eventDetail.metChip")}
+              sx={{ height: 18, fontSize: 10, "& .MuiChip-icon": { fontSize: 12 } }}
+            />
+          )}
+          {notArrived && (
+            <Chip
+              size="small"
+              variant="outlined"
+              label={t("eventDetail.notArrivedChip")}
+              sx={{ height: 18, fontSize: 10 }}
+            />
+          )}
           {showCheck ? (
             /* 押せない理由はその場で読めるようにする。無効なチェックボックスだけ
                置くと「押しても何も起きない」に見えるため (#286) */
@@ -453,7 +563,7 @@ export function MemberRow({
   return (
     // secondaryAction は行と内側のボタンに固定余白を二重に取るため使わない。
     // 操作は通常のflex項目にして、実際に必要な幅だけを名前から差し引く (#497)。
-    <ListItem disableGutters disablePadding>
+    <ListItem disableGutters disablePadding sx={notArrived ? { opacity: 0.5 } : undefined}>
       <ListItemButton
         component={RouterLink}
         to={`/users/${m.user.username}`}

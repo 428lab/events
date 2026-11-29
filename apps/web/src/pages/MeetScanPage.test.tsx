@@ -436,3 +436,25 @@ describe("結果画面から続けて読み取る (#726)", () => {
     expect(postMock).not.toHaveBeenCalled();
   });
 });
+
+/** 結果画面から、そのイベントの「まだ出会っていない人」へ (#733) */
+describe("まだ出会っていない人を見る (#733)", () => {
+  it("記録できた各イベントの下に出し、/events/:id?meets=unmet#participants へ行く。主ボタンは「続けて読み取る」のまま", async () => {
+    postMock.mockResolvedValue({
+      ...RESULT,
+      events: [
+        RESULT.events[0],
+        { eventId: "e-2", title: "冬の集まり", meetCreated: false, attendedMe: false, attendedTarget: false },
+      ],
+    });
+    renderPage();
+    await screen.findByText(/秋の集まり/);
+    const links = screen.getAllByRole("link", { name: "まだ出会っていない人を見る" });
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/events/e-1?meets=unmet#participants",
+      "/events/e-2?meets=unmet#participants",
+    ]);
+    expect(links.every((a) => a.className.includes("MuiButton-text"))).toBe(true);
+    expect(screen.getByRole("button", { name: /続けて読み取る/ }).className).toContain("MuiButton-contained");
+  });
+});

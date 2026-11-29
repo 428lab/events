@@ -217,3 +217,129 @@ describe("出会いランキング（スタッフのみ）", () => {
     expect(ranking.length).toBe(3);
   });
 });
+
+describe("自分が出会った相手 GET /meets/mine (#733)", () => {
+  const mineUrl = (eventId: string) => `${BASE}/api/events/${eventId}/meets/mine`;
+
+  async function setStatus(eventId: string, userId: string, status: string): Promise<void> {
+    await env.DB.prepare("UPDATE event_member SET status = ? WHERE event_id = ? AND user_id = ?")
+      .bind(status, eventId, userId)
+      .run();
+  }
+
+  async function getMine(eventId: string, cookie?: string): Promise<Response> {
+    return SELF.fetch(mineUrl(eventId), cookie ? { headers: { cookie } } : {});
+  }
+
+  it("確定メンバー以外は、存在しないイベントと同じ 404。未ログインは認証の境界で 401（ranking live と同じ）", async () => {
+    const owner = await makeUser();
+    const eventId = await insertEvent(owner.userId);
+    const missing = await getMine(crypto.randomUUID(), owner.cookie);
+    expect(missing.status).toBe(404);
+    const notFoundBody = await missing.json();
+
+    // 未ログイン
+    expect((await getMine(eventId)).status).toBe(401);
+
+    // 非メンバー
+    const outsider = await makeUser();
+    const outsiderRes = await getMine(eventId, outsider.cookie);
+    expect(outsiderRes.status).toBe(404);
+    expect(await outsiderRes.json()).toEqual(notFoundBody);
+
+    // 未確定（キャンセル待ち・申込中・落選・キャンセル）
+    const pending = await makeUser();
+    await addMember(eventId, pending.userId);
+    for (const status of ["waitlist", "applied", "lost", "canceled"]) {
+      await setStatus(eventId, pending.userId, status);
+      const res = await getMine(eventId, pending.cookie);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual(notFoundBody);
+    }
+  });
+
+  it("招待限定のイベントで閲覧権が無い確定メンバーは 404。招待を受けていれば 200", async () => {
+    const owner = await makeUser();
+    const eventId = await insertEvent(owner.userId);
+    await env.DB.prepare("UPDATE event SET visibility = 'private' WHERE id = ?").bind(eventId).run();
+    const me = await makeUser();
+    await addMember(eventId, me.userId);
+    // 未ログインも、門で同じ 404
+    expect((await getMine(eventId)).status).toBe(404);
+    const denied = await getMine(eventId, me.cookie);
+    expect(denied.status).toBe(404);
+    expect(await denied.json()).toEqual({ error: "not_found" });
+
+    await env.DB.prepare(
+      "INSERT INTO event_access_invite (id, event_id, user_id, status, source, created_at) VALUES (?, ?, ?, 'accepted', 'invite', 1)",
+    )
+      .bind(crypto.randomUUID(), eventId, me.userId)
+      .run();
+    const ok = await getMine(eventId, me.cookie);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ userIds: [] });
+  });
+
+  it("確定メンバーには、両方向のペアの相手 ID だけを返す。他人どうしのペアや名前は含まない", async () => {
+    const owner = await makeUser();
+    const eventId = await insertEvent(owner.userId);
+    const [me, a, b, c] = await Promise.all([makeUser(), makeUser(), makeUser(), makeUser()]);
+    for (const u of [me, a, b, c]) await addMember(eventId, u.userId);
+    // me が low 側のペアと high 側のペアの両方ができるように、ID の大小が異なる相手を選ぶ
+    await insertMeet(eventId, me.userId, a.userId);
+    await insertMeet(eventId, b.userId, me.userId);
+    // 他人どうし
+    await insertMeet(eventId, a.userId, c.userId);
+    // 別イベントの出会いは入らない
+    const other = await insertEvent(owner.userId);
+    await addMember(other, me.userId);
+    await addMember(other, c.userId);
+    await insertMeet(other, me.userId, c.userId);
+
+    const res = await getMine(eventId, me.cookie);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { userIds: string[] };
+    expect(Object.keys(body)).toEqual(["userIds"]);
+    expect([...body.userIds].sort()).toEqual([a.userId, b.userId].sort());
+    expect(body.userIds).not.toContain(c.userId);
+  });
+
+  it("両方向の取りこぼしが無い（相手の ID が自分より小さくても大きくても返る）", async () => {
+    const owner = await makeUser();
+    const eventId = await insertEvent(owner.userId);
+    const users = await Promise.all(Array.from({ length: 5 }, () => makeUser()));
+    for (const u of users) await addMember(eventId, u.userId);
+    const sorted = [...users].sort((x, y) => (x.userId < y.userId ? -1 : 1));
+    const mid = sorted[2];
+    for (const u of sorted) if (u !== mid) await insertMeet(eventId, mid.userId, u.userId);
+    const body = (await (await getMine(eventId, mid.cookie)).json()) as { userIds: string[] };
+    expect([...body.userIds].sort()).toEqual(sorted.filter((u) => u !== mid).map((u) => u.userId));
+  });
+
+  it("キャンセルした相手・退会した相手は返さない", async () => {
+    const owner = await makeUser();
+    const eventId = await insertEvent(owner.userId);
+    const [me, kept, canceled, deleted] = await Promise.all([makeUser(), makeUser(), makeUser(), makeUser()]);
+    for (const u of [me, kept, canceled, deleted]) await addMember(eventId, u.userId);
+    for (const u of [kept, canceled, deleted]) await insertMeet(eventId, me.userId, u.userId);
+    await setStatus(eventId, canceled.userId, "canceled");
+    await env.DB.prepare("UPDATE user SET deleted_at = ? WHERE id = ?").bind(Date.now(), deleted.userId).run();
+
+    const body = (await (await getMine(eventId, me.cookie)).json()) as { userIds: string[] };
+    expect(body.userIds).toEqual([kept.userId]);
+  });
+
+  it("meet_ranking が off / anonymous / blind / named のどれでも同じ応答", async () => {
+    const owner = await makeUser();
+    const eventId = await insertEvent(owner.userId);
+    const [me, a] = await Promise.all([makeUser(), makeUser()]);
+    for (const u of [me, a]) await addMember(eventId, u.userId);
+    await insertMeet(eventId, me.userId, a.userId);
+    for (const mode of ["off", "anonymous", "blind", "named"]) {
+      await env.DB.prepare("UPDATE event SET meet_ranking = ? WHERE id = ?").bind(mode, eventId).run();
+      const res = await getMine(eventId, me.cookie);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ userIds: [a.userId] });
+    }
+  });
+});

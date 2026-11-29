@@ -91,6 +91,7 @@ function timing(over: Partial<EventTiming> = {}): EventTiming {
     registrationClosed: false,
     deadlineRemaining: "",
     meetWindowOpen: false,
+    meetProgressVisible: false,
     refresh: vi.fn(),
     ...over,
   };

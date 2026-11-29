@@ -3,6 +3,7 @@ import type {
   MeetRevealInput,
   MeetScanInput,
   MeetUndoInput,
+  MyMeetPartners,
 } from "@eventer/shared";
 import {
   MEET_RANKING_TOP_N,
@@ -135,6 +136,26 @@ meetEventRoutes.get("/:id/meets/ranking/live", async (c) => {
     note: event.meetRankingNote,
     signal,
   });
+});
+
+/**
+ * 自分が出会った相手の ID (#733)。参加者一覧の「出会った」の印・件数・絞り込みに使う。
+ * 閲覧の門（canViewEvent）は手前の requireEventAccess が見ている。ここでは本人が
+ * 確定メンバーかだけを見て、それ以外は ranking live と同じ 404 にする。
+ * 返すのは本人が当事者の出会いの相手 ID だけで、名前・アイコン・他人どうしのペアは載せない。
+ * meet_ranking の設定には従わない（off / anonymous / blind でも同じ）。
+ */
+meetEventRoutes.get("/:id/meets/mine", async (c) => {
+  const me = c.get("user");
+  const eventId = c.req.param("id");
+  const member = await eventMembersRepo.find(eventId, me.id);
+  if (member?.status !== "confirmed") {
+    return c.json({ error: "not_found" }, 404);
+  }
+  const body: MyMeetPartners = {
+    userIds: await eventMeetsRepo.partnerIdsForUser(eventId, me.id),
+  };
+  return c.json(body);
 });
 
 /**

@@ -355,6 +355,29 @@ export const eventMeetsRepo = {
     return changes > 0;
   },
 
+  /** 本人がこのイベントで出会った相手の ID (#733)。参加者一覧の「出会った」の印と件数に使う。
+   * ペアは (小,大) で持つので両方の向きを見る。相手はいまも確定メンバーで、
+   * 退会していない（user.deleted_at IS NULL）人に絞る。キャンセル・退会した相手は件数にも出さない */
+  async partnerIdsForUser(eventId: string, userId: string): Promise<string[]> {
+    const rows = await many<{ id: string }>(
+      `SELECT p.uid AS id
+         FROM (
+           SELECT user_high AS uid FROM event_meet WHERE event_id = ? AND user_low = ?
+           UNION
+           SELECT user_low FROM event_meet WHERE event_id = ? AND user_high = ?
+         ) p
+         JOIN user u ON u.id = p.uid AND u.deleted_at IS NULL
+         JOIN event_member m ON m.event_id = ? AND m.user_id = p.uid AND m.status = 'confirmed'
+        ORDER BY p.uid`,
+      eventId,
+      userId,
+      eventId,
+      userId,
+      eventId,
+    );
+    return rows.map((r) => r.id);
+  },
+
   /** イベント内でユーザーがXPに数えられる出会い数（上限適用済み） */
   async countedMeetsForUser(eventId: string, userId: string): Promise<number> {
     const row = await one<{ v: number }>(

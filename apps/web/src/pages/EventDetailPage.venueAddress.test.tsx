@@ -9,11 +9,14 @@ import { EventDetailPage } from "./EventDetailPage.js";
 const ADDRESS = "東京都千代田区丸の内1-9-1";
 const state = vi.hoisted(() => ({ event: {} as Record<string, unknown> }));
 vi.mock("../api/hooks.js", () => ({
+  // 参加者一覧の出会い (#733) がページで参加者を読む。一覧自体は置き換えてあるので空でよい
+  useEventMembers: () => ({ data: undefined }),
   useMe: () => ({ data: null }),
   useEvent: () => ({ data: { event: state.event, myRole: null, canManageAccess: false } }),
   usePublishEvent: () => ({ isPending: false, mutate: vi.fn() }),
   eventImageUrl: () => null,
 }));
+vi.mock("../api/eventMeetHooks.js", () => ({ useMyMeetPartners: () => ({ data: undefined, isFetched: false }) }));
 vi.mock("../api/bingoHooks.js", () => ({ useBingoState: () => ({ data: undefined }) }));
 vi.mock("../lib/useEventChatAccess.js", () => ({
   useEventChatAccess: () => ({ canChat: false, chatAvailable: false }),
