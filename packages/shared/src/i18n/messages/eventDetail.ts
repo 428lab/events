@@ -121,6 +121,20 @@ const ja = {
   statusApplied: "抽選申込中",
   statusLost: "落選",
   attendedChip: "出席",
+  /** 参加者一覧の出会い (#733)。確定メンバー本人にだけ出す。n は自分以外の確定メンバー */
+  meetProgress: "{{n}}人中{{m}}人と出会った",
+  meetFilterLabel: "出会いで絞り込む",
+  meetFilterAll: "すべて",
+  meetFilterMet: "出会った",
+  meetFilterUnmet: "まだ",
+  metChip: "出会った",
+  /** 「まだ」の絞り込みで、出席チェックのあるイベントの未受付の人に付ける */
+  notArrivedChip: "未来場",
+  meetEmptyNoOthers: "ほかの参加者はまだいません",
+  meetEmptyNoneMet: "まだ誰とも出会っていません",
+  meetEmptyAllMet: "全員と出会いました",
+  /** イベント画面上部の1行。押すと参加者一覧を「まだ」で開く */
+  meetSeeUnmet: "まだの人を見る",
   attendCheck: "出席チェック",
   attendUncheckOnly:
     "参加が確定していないため（現在: {{status}}）、出席の解除だけできます。",
@@ -261,6 +275,17 @@ const en: Record<keyof typeof ja, string> = {
   statusApplied: "In the lottery",
   statusLost: "Not selected",
   attendedChip: "Attended",
+  meetProgress: "Met {{m}} of {{n}}",
+  meetFilterLabel: "Filter by meets",
+  meetFilterAll: "All",
+  meetFilterMet: "Met",
+  meetFilterUnmet: "Not yet",
+  metChip: "Met",
+  notArrivedChip: "Not arrived",
+  meetEmptyNoOthers: "No other participants yet.",
+  meetEmptyNoneMet: "You haven't met anyone yet.",
+  meetEmptyAllMet: "You've met everyone.",
+  meetSeeUnmet: "See who you haven't met",
   attendCheck: "Mark as attended",
   attendUncheckOnly:
     "This person is not confirmed ({{status}}), so you can only clear their attendance.",

@@ -32,6 +32,8 @@ const ja = {
   attendedTarget: "{{name}} さんの受付（出席）も済ませました",
   recorded: "「{{title}}」で出会いを記録しました！お互いにXPが入ります",
   alreadyRecorded: "「{{title}}」では記録済みです",
+  /** 記録の下から、そのイベントの参加者一覧を「まだ」で開く (#733) */
+  seeUnmet: "まだ出会っていない人を見る",
 } as const;
 
 const en: Record<keyof typeof ja, string> = {
@@ -47,6 +49,7 @@ const en: Record<keyof typeof ja, string> = {
   attendedTarget: "{{name}} has been checked in as well.",
   recorded: "You met at “{{title}}”! You both earn XP.",
   alreadyRecorded: "You have already met at “{{title}}”.",
+  seeUnmet: "See who you haven't met",
 };
 
 /** 記録できなかった理由。コードは画面の `Failure` と1対1 */

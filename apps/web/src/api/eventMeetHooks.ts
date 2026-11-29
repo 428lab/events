@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { MeetRankingLive, MeetRevealInput, MeetScanResult, MeetToken } from "@eventer/shared";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { MeetRankingLive, MeetRevealInput, MeetScanResult, MeetToken, MyMeetPartners } from "@eventer/shared";
 import { api } from "./client.js";
 import { PARTICIPANT_SIGNAL_JITTER_MS, useEventSignal } from "../lib/signalHub.js";
 
@@ -43,7 +43,12 @@ export function useMyMeetToken(enabled: boolean, current: string | null) {
     retry: false,
   });
   const { refetch } = query;
-  useEventSignal(enabled ? query.data?.signal : null, () => refetch());
+  const qc = useQueryClient();
+  // 読まれた＝自分の出会いが増えたので、参加者一覧の「出会った」(#733) も取り直す
+  useEventSignal(enabled ? query.data?.signal : null, () => {
+    invalidateMyMeetPartners(qc);
+    return refetch();
+  });
   // 表示の上限で1回だけ取り直す（時刻はデータが決める。周期のタイマーではない）
   const displayUntil = enabled ? query.data?.displayUntil : undefined;
   useEffect(() => {
@@ -54,8 +59,28 @@ export function useMyMeetToken(enabled: boolean, current: string | null) {
   return query;
 }
 
+/** 自分が出会った相手の ID (#733)。参加者一覧の「出会った」の印・件数・絞り込みに使う。
+ * enabled は「確定メンバー && 開始30分前以降」（それ以外はサーバーが 404 を返す）。
+ * 定期の取り直しはしない。読み取り・取り消し・自分のQRが読まれた合図で取り直す */
+export function useMyMeetPartners(eventId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["event", eventId, "meets-mine"],
+    enabled: Boolean(eventId) && enabled,
+    queryFn: () => api.get<MyMeetPartners>(`/events/${eventId}/meets/mine`),
+    retry: false,
+  });
+}
+
+/** どのイベントの出会いが動いたか分からない経路（取り消し・読まれた合図）でも拾えるよう、全イベントぶんを取り直す */
+function invalidateMyMeetPartners(qc: QueryClient) {
+  return qc.invalidateQueries({
+    predicate: (q) => q.queryKey[0] === "event" && q.queryKey[2] === "meets-mine",
+  });
+}
+
 /** QRを読み取ったその場での出会い記録 (#330) */
 export function useMeetScan() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (token: string) =>
       api.post<MeetScanResult>(
@@ -63,11 +88,13 @@ export function useMeetScan() {
         { token },
         { timeoutMs: MEET_REQUEST_TIMEOUT_MS },
       ),
+    onSuccess: () => invalidateMyMeetPartners(qc),
   });
 }
 
 /** 読み取りの取り消し (#330)。scan が返したトークンだけを渡す */
 export function useMeetUndo() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (undoToken: string) =>
       api.post<{ undone: number; attendanceRevoked: boolean }>(
@@ -75,6 +102,7 @@ export function useMeetUndo() {
         { undoToken },
         { timeoutMs: MEET_REQUEST_TIMEOUT_MS },
       ),
+    onSuccess: () => invalidateMyMeetPartners(qc),
   });
 }
 

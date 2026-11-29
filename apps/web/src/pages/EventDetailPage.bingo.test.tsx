@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   status: "published", publish: vi.fn(), publishAt: null as number | null, cancel: vi.fn(),
 }));
 vi.mock("../api/hooks.js", () => ({
+  // 参加者一覧の出会い (#733) がページで参加者を読む。一覧自体は置き換えてあるので空でよい
+  useEventMembers: () => ({ data: undefined }),
   useMe: () => ({ data: { id: "me", isAdmin: true } }),
   useEvent: () => ({ data: {
     event: {
@@ -29,6 +31,7 @@ vi.mock("../api/hooks.js", () => ({
   useCancelScheduledPublish: () => ({ isPending: false, isError: false, error: null, mutate: state.cancel }),
   eventImageUrl: () => null,
 }));
+vi.mock("../api/eventMeetHooks.js", () => ({ useMyMeetPartners: () => ({ data: undefined, isFetched: false }) }));
 vi.mock("../api/bingoHooks.js", () => ({
   useBingoState: (id: string, enabled: boolean) => {
     state.query(id, enabled);

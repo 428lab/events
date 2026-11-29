@@ -11,12 +11,15 @@ import { EventDetailPage } from "./EventDetailPage.js";
 
 const state = vi.hoisted(() => ({ data: {} as Record<string, unknown> }));
 vi.mock("../api/hooks.js", () => ({
+  // 参加者一覧の出会い (#733) がページで参加者を読む。一覧自体は置き換えてあるので空でよい
+  useEventMembers: () => ({ data: undefined }),
   useMe: () => ({ data: { id: "me" } }),
   useEvent: () => ({ data: state.data }),
   usePublishEvent: () => ({ isPending: false, mutate: vi.fn() }),
   eventImageUrl: () => null,
 }));
 vi.mock("../api/scoringHooks.js", () => ({ useEventState: () => ({ data: undefined }) }));
+vi.mock("../api/eventMeetHooks.js", () => ({ useMyMeetPartners: () => ({ data: undefined, isFetched: false }) }));
 vi.mock("../api/bingoHooks.js", () => ({ useBingoState: () => ({ data: undefined }) }));
 vi.mock("../lib/useEventChatAccess.js", () => ({
   useEventChatAccess: () => ({ canChat: true, chatAvailable: false }),

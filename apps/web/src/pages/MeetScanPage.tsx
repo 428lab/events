@@ -228,14 +228,23 @@ function MeetScanBody({ token }: { token: string }) {
                 ) : (
                   <>
                     {result.events.map((ev) => (
-                      <Alert
-                        key={ev.eventId}
-                        severity={ev.meetCreated ? "success" : "info"}
-                      >
-                        {ev.meetCreated
-                          ? t("meet.recorded", { title: ev.title })
-                          : t("meet.alreadyRecorded", { title: ev.title })}
-                      </Alert>
+                      <Box key={ev.eventId}>
+                        <Alert severity={ev.meetCreated ? "success" : "info"}>
+                          {ev.meetCreated
+                            ? t("meet.recorded", { title: ev.title })
+                            : t("meet.alreadyRecorded", { title: ev.title })}
+                        </Alert>
+                        {/* そのイベントの参加者一覧を「まだ」で開く (#733)。主ボタンは「続けて読み取る」のまま */}
+                        <Button
+                          component={RouterLink}
+                          to={`/events/${encodeURIComponent(ev.eventId)}?meets=unmet#participants`}
+                          size="small"
+                          variant="text"
+                          sx={{ mt: 0.5 }}
+                        >
+                          {t("meet.seeUnmet")}
+                        </Button>
+                      </Box>
                     ))}
                     {attendedMe && (
                       <Alert severity="success">{t("meet.attendedMe")}</Alert>
