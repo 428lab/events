@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import type {
+  MeetRankingStaff,
   MeetRevealInput,
+  MeetRevealResult,
   MeetScanInput,
   MeetUndoInput,
   MyMeetPartners,
@@ -71,7 +73,13 @@ meetEventRoutes.get(
     if (!(await eventsRepo.findById(eventId))) {
       return c.json({ error: "not_found" }, 404);
     }
-    return c.json({ ranking: await eventMeetsRepo.rankingForEvent(eventId) });
+    // 運営用の画面（/meet-ranking/staff、オーナー 2026-11-29）は全員を出し、出会いの合図で取り直す
+    const readAt = Date.now();
+    const body: MeetRankingStaff = {
+      ranking: await eventMeetsRepo.rankingForEvent(eventId, MEET_RANKING_TOP_N),
+      signal: await eventSignal.source(eventId, "meet-ranking", readAt),
+    };
+    return c.json(body);
   },
 );
 
@@ -173,11 +181,19 @@ meetEventRoutes.post(
     const event = await eventsRepo.findById(eventId);
     if (!event) return c.json({ error: "not_found" }, 404);
     if (event.meetRanking !== "blind") return c.json({ error: "not_blind" }, 409);
-    const changed = await eventMeetsRepo.reveal(eventId, valid<MeetRevealInput>(c, "json"), MEET_RANKING_TOP_N);
+    const input = valid<MeetRevealInput>(c, "json");
+    const changed = await eventMeetsRepo.reveal(eventId, input, MEET_RANKING_TOP_N);
     if (changed > 0) {
       await deferBackground(eventSignal.publishRefetch([["meet-ranking", eventId]]));
     }
-    return c.json({ changed });
+    // 順位を指定して明かしたときは、その順位の行（名前入り）を返す。押した投影はこれを書き込んで、
+    // 合図→取り直しを待たずにすぐ名前を出す（オーナー 2026-11-29「目隠し解除が異常に遅い」）。
+    // 明かしたのでもう全員に見える名前なので、ここで返してよい
+    const body: MeetRevealResult = { changed };
+    if (input.action === "rank") {
+      body.rows = (await eventMeetsRepo.rankingForEvent(eventId, MEET_RANKING_TOP_N)).filter((r) => r.rank === input.rank);
+    }
+    return c.json(body);
   },
 );
 

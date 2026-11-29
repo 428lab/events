@@ -70,6 +70,7 @@ import { LiveSetsPage } from "./pages/LiveSetsPage.js";
 import { LiveSetEditorPage } from "./pages/LiveSetEditorPage.js";
 import { LiveScreenPage } from "./pages/LiveScreenPage.js";
 import { MeetRankingScreenPage } from "./pages/MeetRankingScreenPage.js";
+import { MeetRankingStaffPage } from "./pages/MeetRankingStaffPage.js";
 import { LiveControlPage } from "./pages/LiveControlPage.js";
 import { EventStatsPage } from "./pages/EventStatsPage.js";
 import { EventTimetablePage } from "./pages/EventTimetablePage.js";
@@ -497,6 +498,8 @@ export function App() {
           <Route path="staffing" element={<EventStaffingPage />} />
           {/* 景品の引き換えデスク (#431)。スタッフ専用 */}
           <Route path="prize-desk" element={<EventPrizeDeskPage />} />
+          {/* 出会いランキング（運営用）。投影とは別の、スタッフの手元用（オーナー 2026-11-29） */}
+          <Route path="meet-ranking/staff" element={<MeetRankingStaffPage />} />
           {/* 数字ビンゴ (#436)。カードは確定メンバー・抽選コントロールはスタッフ専用 */}
           <Route path="bingo" element={<EventBingoPage />} />
           <Route path="bingo/control" element={<EventBingoControlPage />} />

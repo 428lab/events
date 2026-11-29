@@ -32,7 +32,7 @@ vi.mock("../lib/signalHub.js", () => ({
 const { useEventLiveState } = await import("./liveControlHooks.js");
 const { useEventQa } = await import("./eventQaHooks.js");
 const { useMeetPrizeLog, useMeetPrizeStatus } = await import("./meetPrizeHooks.js");
-const { useMeetRankingLive } = await import("./eventMeetHooks.js");
+const { useMeetRanking, useMeetRankingLive } = await import("./eventMeetHooks.js");
 const { useBingoStatus } = await import("./bingoHooks.js");
 
 const source = (topic: string): EventSignalSource => ({ kind: EVENT_SIGNAL_KIND, pubkey: "5e".repeat(32), topic, rev: 1, relays: ["wss://relay.example"] });
@@ -168,3 +168,19 @@ describe("useBingoStatus (topic bingo-staff)", () => {
     expect(callsTo("/events/e-1/bingo/status")).toBe(2);
   });
 });
+
+describe("useMeetRanking (staff page, topic meet-ranking)", () => {
+  it("the staff meet ranking refetches on the meet-ranking signal and never polls (2026-11-29)", async () => {
+    vi.useFakeTimers();
+    apiGet.mockResolvedValue({ ranking: [], signal: source("meet-ranking") });
+    renderHook(() => useMeetRanking("e-9", true), { wrapper: wrapper() });
+    await flush();
+    expect(callsTo("/events/e-9/meets/ranking")).toBe(1);
+    expect(lastListener().source).toEqual(source("meet-ranking"));
+    await flush(60_000);
+    expect(callsTo("/events/e-9/meets/ranking")).toBe(1);
+    await act(async () => { await lastListener().onSignal(); });
+    expect(callsTo("/events/e-9/meets/ranking")).toBe(2);
+  });
+});
+

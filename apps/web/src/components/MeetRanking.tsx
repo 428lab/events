@@ -13,7 +13,7 @@ import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import { Link as RouterLink } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import type { MeetRankingLive } from "@eventer/shared";
+import { MEET_RANKING_PANEL_TOP, type MeetRankingLive } from "@eventer/shared";
 import { useMeetRankingLive } from "../api/eventMeetHooks.js";
 
 /**
@@ -117,9 +117,12 @@ export function MeetRankingBoard({
   data,
   scale: userScale,
   onToggle,
+  opening,
 }: {
   data: MeetRankingLive;
   scale: number;
+  /** 押して名前を待っている順位。押した瞬間からめくる動きを出す（応答を待つ間も押せたと分かる） */
+  opening?: ReadonlySet<number>;
   /** 運営だけ（目隠しモード）: 行を押すたびにその順位を 明かす（hidden=true のとき）／隠す を切り替える。
    * 明かすと全員に見える。無ければ押せない */
   onToggle?: (rank: number, hidden: boolean | undefined) => void;
@@ -177,6 +180,12 @@ export function MeetRankingBoard({
         },
         // 明かした瞬間: 行がカードのようにくるっとめくれて名前が出る（オーナー 2026-11-27
         // 「ポチッと押すとめくれるように」）。動きを減らす設定では動かさずに切り替える
+        // 押してから名前が届くまで: 行が半分めくれかけて揺れる（ガイドは出さず、行そのものが動く）
+        "@keyframes meetOpening": {
+          "0%": { transform: "perspective(600px) rotateX(0deg)" },
+          "50%": { transform: "perspective(600px) rotateX(-55deg)", opacity: 0.6 },
+          "100%": { transform: "perspective(600px) rotateX(0deg)" },
+        },
         "@keyframes meetReveal": {
           "0%": { opacity: 0, transform: "perspective(600px) rotateX(-90deg)" },
           "60%": { opacity: 1, transform: "perspective(600px) rotateX(12deg)" },
@@ -197,6 +206,7 @@ export function MeetRankingBoard({
                 role: "button",
                 tabIndex: 0,
                 "aria-pressed": !r.hidden,
+                "aria-busy": Boolean(r.hidden && opening?.has(r.rank)),
                 "aria-label": t(r.hidden ? "eventSocial.meetRankingRevealRank" : "eventSocial.meetRankingHideRank", { rank: r.rank }),
                 onClick: () => onToggle(r.rank, r.hidden),
                 onKeyDown: (e: KeyboardEvent) => {
@@ -221,7 +231,11 @@ export function MeetRankingBoard({
             // 順位変動はこの transition が受け持つ
             transition: "top 500ms ease",
             // 圏外→圏内の行はフェードイン。明かされた行は、めくれる動きにする（key が名前の行に替わって1回だけ再生される）
-            animation: r.revealed ? "meetReveal 700ms ease" : "meetRowIn 400ms ease",
+            animation: r.revealed
+              ? "meetReveal 700ms ease"
+              : r.hidden && opening?.has(r.rank)
+                ? "meetOpening 900ms ease-in-out infinite"
+                : "meetRowIn 400ms ease",
             transformOrigin: "center",
           }}
         >
@@ -296,7 +310,8 @@ export function MeetRankingPanel({ eventId }: { eventId: string }) {
   const { data } = useMeetRankingLive(eventId, true);
   if (!data) return null;
 
-  const rows = toBoardRows(data, t).filter((r) => r.rank <= 3);
+  // 投影は全員を出すが、詳細の小カードは上位だけ（全体は投影ページへ）
+  const rows = toBoardRows(data, t).filter((r) => r.rank <= MEET_RANKING_PANEL_TOP);
 
   return (
     <Card variant="outlined">

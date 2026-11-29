@@ -5,6 +5,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useEventInquiryUnreadCount } from "../api/inquiryHooks.js";
 import HowToRegOutlinedIcon from "@mui/icons-material/HowToRegOutlined";
+import HandshakeOutlinedIcon from "@mui/icons-material/HandshakeOutlined";
 import AssignmentIndOutlinedIcon from "@mui/icons-material/AssignmentIndOutlined";
 import BadgeIcon from "@mui/icons-material/Badge";
 import BarChartIcon from "@mui/icons-material/BarChart";
@@ -58,6 +59,7 @@ export function managementLinks({ isStaff, attendanceCheck, chatAvailable, inqui
     { path: "staff-chat", labelKey: "staffOps.staffChatTitle", icon: <ForumOutlinedIcon />, group: "comms", show: isStaff },
     { path: "staffing", labelKey: "staffOps.dutyTitle", icon: <AssignmentIndOutlinedIcon />, group: "day", show: isStaff },
     { path: "prize-desk", labelKey: "staffOps.prizeDeskTitle", icon: <CardGiftcardIcon />, group: "day", show: isStaff },
+    { path: "meet-ranking/staff", labelKey: "staffOps.meetRankingTitle", icon: <HandshakeOutlinedIcon />, group: "day", show: isStaff },
     { path: "bingo/control", labelKey: "staffOps.bingoControlTitle", icon: <CasinoOutlinedIcon />, group: "day", show: isStaff },
     // 参加アンケート（申込のときの質問と回答）。開催前アンケート（URLで配るもの）と並べる（オーナー 2026-11-28）
     { path: "survey", labelKey: "staffOps.surveyPageTitle", icon: <AssignmentOutlinedIcon />, group: "content", show: isStaff },

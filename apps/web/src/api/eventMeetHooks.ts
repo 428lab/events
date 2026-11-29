@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { MeetRankingLive, MeetRevealInput, MeetScanResult, MeetToken, MyMeetPartners } from "@eventer/shared";
+import type { MeetRankingBlindRow, MeetRankingLive, MeetRankingStaff, MeetRevealInput, MeetRevealResult, MeetScanResult, MeetToken, MyMeetPartners } from "@eventer/shared";
 import { api } from "./client.js";
 import { PARTICIPANT_SIGNAL_JITTER_MS, useEventSignal } from "../lib/signalHub.js";
 
@@ -106,21 +106,17 @@ export function useMeetUndo() {
   });
 }
 
-/** 出会い数ランキング（スタッフ運営用） */
-export interface MeetRankingRow {
-  userId: string;
-  username: string;
-  name: string;
-  avatarUrl: string | null;
-  count: number;
-}
+/** 出会い数ランキング（運営用・名前入りで全員）。運営用の画面（/meet-ranking/staff）が使う。
+ * 出会いが記録されると合図（topic `meet-ranking`）で取り直す。定期の取り直しはしない */
 export function useMeetRanking(eventId: string, enabled: boolean) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ["event", eventId, "meet-ranking"],
     enabled: Boolean(eventId) && enabled,
-    queryFn: () =>
-      api.get<{ ranking: MeetRankingRow[] }>(`/events/${eventId}/meets/ranking`),
+    queryFn: () => api.get<MeetRankingStaff>(`/events/${eventId}/meets/ranking`),
+    refetchOnWindowFocus: true,
   });
+  useEventSignal(enabled ? query.data?.signal : null, () => query.refetch(), { eventId });
+  return query;
 }
 
 /** 参加者向けの出会いランキング (#418)。投影ページ・詳細パネルが使う。
@@ -150,12 +146,37 @@ export function useMeetRankingLive(eventId: string, enabled: boolean, watch = fa
 }
 
 /** 運営: 目隠しモードで名前を明かす／目隠しに戻す。明かすと全員に見える（合図で各画面が取り直す）。
- * 押した人の画面はすぐ取り直す */
+ *
+ * 押した画面は合図→取り直しを待たない（オーナー 2026-11-29「目隠し解除が異常に遅い」）:
+ * - 隠す: 押した瞬間に手元の行を目隠しに戻す（名前を消すだけなので先に書いてよい）
+ * - 明かす: 応答に名前入りの行が付いてくるので、それをそのまま書き込む（往復1回で名前が出る）
+ * そのあと裏で取り直して、サーバーの今と揃える */
 export function useMeetReveal(eventId: string) {
   const qc = useQueryClient();
+  const key = ["event", eventId, "meet-ranking-live"];
+  const edit = (fn: (rows: MeetRankingBlindRow[]) => MeetRankingBlindRow[]) =>
+    qc.setQueryData<MeetRankingLive>(key, (old) => (old?.mode === "blind" ? { ...old, ranking: fn(old.ranking) } : old));
   return useMutation({
     mutationFn: (input: MeetRevealInput) =>
-      api.post<{ changed: number }>(`/events/${eventId}/meets/ranking/reveal`, input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["event", eventId, "meet-ranking-live"] }),
+      api.post<MeetRevealResult>(`/events/${eventId}/meets/ranking/reveal`, input),
+    onMutate: async (input) => {
+      if (input.action !== "hide") return;
+      await qc.cancelQueries({ queryKey: key });
+      edit((rows) => rows.map((r) => (r.rank === input.rank && r.revealed ? { rank: r.rank, count: r.count, revealed: false } : r)));
+    },
+    onSuccess: (result, input) => {
+      const shown = result.rows;
+      if (input.action === "rank" && shown?.length) {
+        edit((rows) => {
+          // 同順位の行の並びを、明かした人たちで置き換える（数が合わないときは取り直しに任せる）
+          const at = rows.flatMap((r, i) => (r.rank === input.rank ? [i] : []));
+          if (at.length !== shown.length) return rows;
+          const next = [...rows];
+          at.forEach((i, k) => { next[i] = { revealed: true, ...shown[k] }; });
+          return next;
+        });
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
   });
 }

@@ -151,8 +151,13 @@ export type MeetUndoInput = z.infer<typeof meetUndoInput>;
 export const MEET_RANKING_MODES = ["off", "anonymous", "named", "blind"] as const;
 export type MeetRankingMode = (typeof MEET_RANKING_MODES)[number];
 
-/** ランキングに出す行数。プロジェクターで読める限界に合わせて固定 */
-export const MEET_RANKING_TOP_N = 10;
+/** ランキングに出す行数の上限。投影は全員をスクロールでたどれるようにする（オーナー 2026-11-29
+ * 「投影が10位までしかなくて30位とかも必要だった。全部辿れるようにして欲しい」）。
+ * 実質は全員だが、1つのイベントの応答が際限なく大きくならないよう上限を置く。
+ * 明かす操作の順位の上限もこの値（どの順位でも明かせる） */
+export const MEET_RANKING_TOP_N = 500;
+/** イベント詳細の小カードに出す行（上位3位まで） */
+export const MEET_RANKING_PANEL_TOP = 3;
 
 /** ランキングの画面に出す説明（任意）の最大文字数。投影で読み切れる長さ（「上位3人に素敵なプレゼント！」など） */
 export const MEET_RANKING_NOTE_MAX = 200;
@@ -192,6 +197,19 @@ export const meetRevealInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("reset") }),
 ]);
 export type MeetRevealInput = z.infer<typeof meetRevealInput>;
+
+/** POST /api/events/:id/meets/ranking/reveal のレスポンス。rank で明かしたときは、明かした順位の行
+ * （名前入り）を `rows` に添える。投影はこれをそのまま書き込み、合図と取り直しを待たずに名前を出す */
+export interface MeetRevealResult {
+  changed: number;
+  rows?: MeetRankingNamedRow[];
+}
+
+/** GET /api/events/:id/meets/ranking（運営用・名前入り全員）のレスポンス。`signal` の合図で取り直す */
+export interface MeetRankingStaff {
+  ranking: MeetRankingNamedRow[];
+  signal: EventSignalSource | null;
+}
 
 /** 呼び出した本人の順位。本人自身の値なので匿名モードでも返す */
 export interface MeetRankingMe {
