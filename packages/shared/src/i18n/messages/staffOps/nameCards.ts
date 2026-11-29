@@ -97,9 +97,12 @@ const ja = {
   surveyStatusCanceled: "キャンセル",
   surveyNotJoined: "未参加",
   /** 出会い数ランキング */
-  meetRankingTitle: "出会いランキング",
+  meetRankingTitle: "出会いランキング（運営用）",
   meetRankingNote:
-    "「出会った！」の記録数です。参加者向けランキングの設定に依らず、スタッフはここで全順位を名前入りで見られます。景品の参考にどうぞ。",
+    "「出会った！」の記録数です。参加者向けランキングの設定（目隠し・名前なし）に依らず、スタッフはここで全員の順位を名前入りで見られます。出会いが記録されるとすぐ更新されます。",
+  meetRankingStaffOnly: "出会いランキング（運営用）はスタッフ専用です。",
+  meetRankingEmpty: "まだ出会いの記録がありません。",
+  meetRankingOpenStaff: "出会いランキング（運営用）を開く",
 } as const;
 
 const en: Record<keyof typeof ja, string> = {
@@ -190,9 +193,12 @@ const en: Record<keyof typeof ja, string> = {
   surveyStatusColumn: "Status",
   surveyStatusCanceled: "Canceled",
   surveyNotJoined: "Not registered",
-  meetRankingTitle: "Meet ranking",
+  meetRankingTitle: "Meet ranking (staff)",
   meetRankingNote:
-    "How many meets each person recorded. Organizers always see every rank with names here, whatever the participant-facing ranking setting is. Handy when handing out prizes.",
+    "How many meets each person recorded. Organizers always see everyone's rank with names here, whatever the participant-facing ranking setting is (blind or no names). It updates as soon as a meet is recorded.",
+  meetRankingStaffOnly: "The staff meet ranking is for organizers only.",
+  meetRankingEmpty: "No meets have been recorded yet.",
+  meetRankingOpenStaff: "Open the staff meet ranking",
 };
 
 export const nameCards = { ja, en };

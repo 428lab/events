@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import {
-  Avatar,
   Alert,
   Box,
   Button,
@@ -13,13 +12,11 @@ import {
 } from "@mui/material";
 import BarChartIcon from "@mui/icons-material/BarChart";
 import FlagIcon from "@mui/icons-material/Flag";
-import HandshakeOutlinedIcon from "@mui/icons-material/HandshakeOutlined";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { EventStats } from "@eventer/shared";
 import { useEvent, useIsAdmin } from "../api/hooks.js";
 import { useEventStats } from "../api/analyticsHooks.js";
-import { useMeetRanking } from "../api/eventMeetHooks.js";
 import { i18next } from "../i18n/index.js";
 import { DailyBarChart } from "../components/DailyBarChart.js";
 
@@ -194,14 +191,12 @@ export function EventStatsPage() {
           <Button size="small" component={RouterLink} to={`/events/${id}/survey`}>{t("staffOps.surveyStatsMoved")}</Button>
         </Box>
       )}
-      <MeetRankingCard
-        eventId={id}
-        enabled={Boolean(eventData) && isStaff}
-        // 参加者向けランキング (#418) がオンなら投影ページへの入口も出す
-        showScreenLink={eventData?.event.meetRanking !== "off"}
-        // 景品モード (#431) がオンなら引き換えデスクへの入口も出す
-        showDeskLink={eventData?.event.meetPrizes === true}
-      />
+      {/* 出会いランキング（運営用）は専用の画面へ移した（オーナー 2026-11-29）。同じものを2か所に置かない */}
+      {isStaff && (
+        <Box>
+          <Button size="small" component={RouterLink} to={`/events/${id}/meet-ranking/staff`}>{t("staffOps.meetRankingOpenStaff")}</Button>
+        </Box>
+      )}
     </Stack>
   );
 }
@@ -331,84 +326,3 @@ function BarList({
   );
 }
 
-/** 出会い数ランキング（スタッフのみ・景品配布などの運営用） */
-function MeetRankingCard({
-  eventId,
-  enabled,
-  showScreenLink,
-  showDeskLink,
-}: {
-  eventId: string;
-  enabled: boolean;
-  showScreenLink: boolean;
-  showDeskLink: boolean;
-}) {
-  const { t } = useTranslation();
-  const { data } = useMeetRanking(eventId, enabled);
-  if (!data || data.ranking.length === 0) return null;
-  return (
-    <Card variant="outlined">
-      <CardContent>
-        <Typography
-          variant="h6"
-          gutterBottom
-          sx={{ display: "flex", alignItems: "center", gap: 0.75 }}
-        >
-          <HandshakeOutlinedIcon fontSize="small" />
-          {t("staffOps.meetRankingTitle")}
-        </Typography>
-        <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-          {t("staffOps.meetRankingNote")}
-        </Typography>
-        {showScreenLink && (
-          <Button
-            size="small"
-            component={RouterLink}
-            to={`/events/${eventId}/meet-ranking/screen`}
-            sx={{ mb: 1 }}
-          >
-            {t("eventSocial.meetRankingOpenScreen")}
-          </Button>
-        )}
-        {/* 景品の引き換えデスク (#431)。「景品の参考にどうぞ」の行き先 */}
-        {showDeskLink && (
-          <Button
-            size="small"
-            component={RouterLink}
-            to={`/events/${eventId}/prize-desk`}
-            sx={{ mb: 1 }}
-          >
-            {t("staffOps.prizeDeskTitle")}
-          </Button>
-        )}
-        <Stack spacing={0.75}>
-          {data.ranking.map((r, i) => (
-            <Stack
-              key={r.userId}
-              direction="row"
-              spacing={1.5}
-              alignItems="center"
-            >
-              <Typography
-                variant="body2"
-                fontWeight={700}
-                sx={{ width: 28, textAlign: "right", color: i < 3 ? "secondary.main" : "text.secondary" }}
-              >
-                {i + 1}
-              </Typography>
-              <Avatar src={r.avatarUrl ?? undefined} sx={{ width: 28, height: 28, fontSize: 14 }}>
-                {r.name.charAt(0)}
-              </Avatar>
-              <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap>
-                {r.name}
-              </Typography>
-              <Typography variant="body2" fontWeight={700}>
-                {r.count}
-              </Typography>
-            </Stack>
-          ))}
-        </Stack>
-      </CardContent>
-    </Card>
-  );
-}

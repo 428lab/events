@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { isBlindRanking } from "@eventer/shared";
 import { useEvent } from "../api/hooks.js";
 import { useMeetRankingLive, useMeetReveal } from "../api/eventMeetHooks.js";
+import { useRevealToggle } from "../lib/useRevealToggle.js";
 import {
   BOARD_ACCENT,
   BOARD_BG,
@@ -47,6 +48,8 @@ export function MeetRankingScreenPage() {
   // 目隠しモードで、運営だけが名前を明かせる（明かすと全員に見える）
   const blind = isBlindRanking(ranking.data) ? ranking.data : null;
   const canReveal = Boolean(blind?.canReveal);
+  // 押した行はすぐ動かし、2回押しで戻らないようにする（オーナー 2026-11-29）
+  const { toggle, opening } = useRevealToggle(reveal.mutateAsync);
 
   const [scale, setScale] = useState(readScale);
   const changeScale = (dir: 1 | -1) => {
@@ -151,9 +154,8 @@ export function MeetRankingScreenPage() {
               <MeetRankingBoard
                 data={ranking.data}
                 scale={scale}
-                onToggle={canReveal && !reveal.isPending
-                  ? (rank, hidden) => reveal.mutate(hidden ? { action: "rank", rank } : { action: "hide", rank })
-                  : undefined}
+                onToggle={canReveal ? toggle : undefined}
+                opening={opening}
               />
             )}
           </Box>

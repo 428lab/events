@@ -383,7 +383,7 @@ describe("出会いランキングの目隠し", () => {
     expect(await shown()).toEqual([]);
 
     // 同率2位（b と c）は「2位」を押すと2人とも出る
-    expect(await (await reveal(eventId, owner.cookie, { action: "rank", rank: 2 })).json()).toEqual({ changed: 2 });
+    expect(await (await reveal(eventId, owner.cookie, { action: "rank", rank: 2 })).json()).toMatchObject({ changed: 2 });
     expect((await shown()).sort()).toEqual([b.userId, c.userId].sort());
     // 次は、まだ出ていないうちのいちばん下の順位（4位の d）
     expect(await (await reveal(eventId, owner.cookie, { action: "next" })).json()).toEqual({ changed: 1 });
@@ -402,3 +402,83 @@ describe("出会いランキングの目隠し", () => {
     expect((await reveal(named, owner.cookie, { action: "all" })).status).toBe(409);
   });
 });
+
+/**
+ * 投影で全員をたどれる・すぐめくれる・運営用の画面（オーナー 2026-11-29、Nostrasia 当日）。
+ * 「投影が10位までしかなくて30位とかも必要だった」「目隠し解除が異常に遅い」
+ */
+describe("出会いランキング: 全員・すぐめくれる・運営用", () => {
+  /** n 人が1件以上の出会いを持つ分布。i 人目は相手の「控え」n 人とだけ i+1 件出会うので、
+   * 主役 n 人の件数は全員違う（順位が 1..n に並ぶ）。控えは件数が少なく下に並ぶ */
+  async function seedMany(eventId: string, n: number) {
+    const make = async () => {
+      const u = await makeUser();
+      await addMember(eventId, u.userId);
+      return u;
+    };
+    const users = [];
+    for (let i = 0; i < n; i++) users.push(await make());
+    const spares = [];
+    for (let i = 0; i < n; i++) spares.push(await make());
+    const stmts = [];
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j <= i; j++) {
+        const [low, high] = users[i].userId < spares[j].userId ? [users[i].userId, spares[j].userId] : [spares[j].userId, users[i].userId];
+        stmts.push(env.DB.prepare("INSERT INTO event_meet (id, event_id, user_low, user_high, created_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(crypto.randomUUID(), eventId, low, high, Date.now()));
+      }
+    }
+    await env.DB.batch(stmts);
+    return users;
+  }
+  const revealReq = (eventId: string, cookie: string, body: unknown) =>
+    SELF.fetch(`${BASE}/api/events/${eventId}/meets/ranking/reveal`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie, Origin: BASE },
+      body: JSON.stringify(body),
+    });
+
+  it("投影の live は10人より多くても全員を返し、目隠しで25位も明かせる。明かした行は応答に名前入りで返る", async () => {
+    const owner = await makeUser();
+    const eventId = await insertEvent(owner.userId, "blind");
+    await addMember(eventId, owner.userId, "staff");
+    await seedMany(eventId, 30);
+
+    const res = await SELF.fetch(liveUrl(eventId), { headers: { cookie: owner.cookie } });
+    const body = (await res.json()) as MeetRankingLive;
+    // 主役30人と控え30人の計60人。10位で切らずに全員が並ぶ
+    expect(body.ranking.length).toBe(60);
+    // 25位あたり（10位より下）の順位を1つ選ぶ。同順位がいれば一緒に明かす
+    const target = body.ranking.find((r) => r.rank >= 25)!.rank;
+
+    const r = await revealReq(eventId, owner.cookie, { action: "rank", rank: target });
+    expect(r.status).toBe(200);
+    const out = (await r.json()) as { changed: number; rows: { rank: number; userId: string; name: string }[] };
+    expect(out.changed).toBeGreaterThan(0);
+    expect(out.rows.length).toBe(out.changed);
+    expect(out.rows.every((row) => row.rank === target && row.name.startsWith("表示名_"))).toBe(true);
+    // 応答の行は、明かしたあとの live と同じ人
+    const after = (await (await SELF.fetch(liveUrl(eventId), { headers: { cookie: owner.cookie } })).json()) as MeetRankingLive;
+    const shown = after.mode === "blind" ? after.ranking.filter((x) => x.revealed).map((x) => (x.revealed ? x.userId : "")) : [];
+    expect(shown.sort()).toEqual(out.rows.map((x) => x.userId).sort());
+    // 隠す応答には名前を載せない
+    expect(await (await revealReq(eventId, owner.cookie, { action: "hide", rank: target })).json()).toEqual({ changed: out.changed });
+  });
+
+  it("運営用の /meets/ranking は全員を名前入りで返し、合図の購読先を添える。参加者は 403", async () => {
+    const owner = await makeUser();
+    const eventId = await insertEvent(owner.userId, "blind");
+    await addMember(eventId, owner.userId, "staff");
+    const users = await seedMany(eventId, 12);
+    const url = `${BASE}/api/events/${eventId}/meets/ranking`;
+    expect((await SELF.fetch(url, { headers: { cookie: users[0].cookie } })).status).toBe(403);
+    const body = (await (await SELF.fetch(url, { headers: { cookie: owner.cookie } })).json()) as {
+      ranking: { userId: string; name: string }[];
+      signal: { kind: number } | null;
+    };
+    expect(body.ranking.length).toBe(24);
+    expect(body.ranking.every((r) => r.name.startsWith("表示名_"))).toBe(true);
+    expect(body).toHaveProperty("signal");
+  });
+});
+
