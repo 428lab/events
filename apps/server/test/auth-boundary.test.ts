@@ -146,6 +146,8 @@ const OPEN_ROUTES = new Set<string>([
   "GET /api/communities/:id/banner",
   "GET /api/communities/:id/icon",
   "GET /api/decks/:id/images/:imageId",
+  // スライドの OG 画像（/d/:slug を貼ったときにクローラが引く。docs/slide-editor.md §3.5）
+  "GET /api/decks/:id/og-image",
   "GET /api/live-sets/:id/images/:imageId",
   "GET /api/users/:id/avatar",
   "GET /api/users/:id/card-image",
@@ -172,11 +174,13 @@ const OPEN_ROUTES = new Set<string>([
   "GET /r/:slug",
   "GET /requests/:id",
   "GET /users/:handle",
+  // スライドのビューア（OG メタを注入。スライドはリンクを知っていれば誰でも見られる）
+  "GET /d/:slug",
 ]);
 
 /** `OPEN_ROUTES` の件数。表を1行足すとここも動かすことになるので、
  * 「テストを通すためにこっそり1本開ける」が差分に必ず現れる */
-const EXPECTED_OPEN_COUNT = 94; // +2: プロフィールのスライド一覧とスライドの表示回数ビーコン。 +1: イベントページの発表スライド (presented-decks)。+4: AI エージェントの入口3本と agent.md (docs/agent-deck-token.md)
+const EXPECTED_OPEN_COUNT = 96; // +2: スライドの OG 画像と /d/:slug の OG 注入 (docs/slide-editor.md §3.5)。 +2: プロフィールのスライド一覧とスライドの表示回数ビーコン。 +1: イベントページの発表スライド (presented-decks)。+4: AI エージェントの入口3本と agent.md (docs/agent-deck-token.md)
 
 const UUID = "00000000-0000-4000-8000-000000000000";
 const probe = (p: string) =>
