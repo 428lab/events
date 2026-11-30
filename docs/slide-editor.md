@@ -178,7 +178,7 @@
     4秒待って作って上げる（`useDeckOgImage`）。OG 画像がまだ無いデッキ（前からあるもの）は、編集画面を開いたときに作られる。
   - **AI・取り込み**: AI の書き込み（`PUT /api/agent/deck`）は `og_image_version` を NULL にする（古い画像を出さない）。
     次に編集画面を開いた人が作り直す。新しく作ったデッキ・取り込んだデッキは最初から NULL。
-- **`/d/:slug` の HTML**（worker の `injectDeckOg`）: 題名・「events lab のスライド（N枚）」・OG 画像
+- **`/d/:slug` の HTML**（worker の `injectDeckOg`）: 題名・「events lab のスライド」（枚数は出さない）・OG 画像
   （無ければ既定画像と `summary`）を入れる。無い slug は素の HTML。OG のタグはイベント・たまご・プロフィールと
   同じ `injectOg` で作る。staging はログインゲートが先にあるので、そこでは出ない。
 

@@ -675,7 +675,8 @@ function injectDeckOg(html: string, deck: Deck): string {
   return injectOg(html, {
     pageTitle: pageTitle(deck.title || "Untitled"),
     title: deck.title || "Untitled",
-    description: `events lab のスライド（${deck.content.slides.length}枚）`,
+    // 枚数は出さない（オーナー 2026-11-29「スライドの枚数の情報は要らない」）
+    description: "events lab のスライド",
     url: `${env.appBaseUrl}/d/${encodeURIComponent(deck.slug)}`,
     image: deck.ogImageVersion
       ? `${env.appBaseUrl}/api/decks/${deck.id}/og-image?v=${deck.ogImageVersion}`
