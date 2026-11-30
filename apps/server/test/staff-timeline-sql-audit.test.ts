@@ -108,7 +108,9 @@ function statements(): Statement[] {
  */
 // 18 → 22 (#571): presenterSlides.ts の有効な紐付けの判定（一覧・配信状態の追従2本・発表者選択）。
 // 4本とも publicItemWhere で参加者に見せるコマだけに絞っている
-const EXPECTED_STATEMENTS = 22;
+// +2: 参加者が出した発表資料 (docs/talk-materials.md) の一覧（付けたコマの題名を添える LEFT JOIN）と、
+// 運営がコマに付けたときに空の資料 URL・登壇者を埋める UPDATE の中の確認。どちらも publicItemWhere で絞っている
+const EXPECTED_STATEMENTS = 24;
 
 describe("event_schedule_item を読む SQL の走査 (#383 9.10)", () => {
   it("走査そのものが空振りしていない", () => {
