@@ -320,3 +320,33 @@ it("information filters staff/unassigned timetable AND material data locally, pr
   expect(qc.getQueryData(["event", "e-1", "timetable"])).toEqual(unfiltered);
   expect(getMock).not.toHaveBeenCalledWith("/events/e-1/timetable/editing");
 });
+
+describe("配信スライドの公開（運営がコマごとに選ぶ。オーナー 2026-11-30）", () => {
+  const DECK = { id: "d-1", slug: "s1", title: "LT のスライド", slideCount: 3, ogImageVersion: null };
+
+  it("運営には「参加者に公開」のスイッチが出て、押すとそのコマの公開を切り替える", async () => {
+    items = [{ ...ITEM, liveDeck: DECK, liveDeckPublic: false }];
+    putMock.mockResolvedValue({ liveDeckPublic: true });
+    draw(true, false);
+    const sw = await screen.findByRole("checkbox", { name: "参加者に公開" });
+    expect(sw).not.toBeChecked();
+    fireEvent.click(sw);
+    await waitFor(() =>
+      expect(putMock).toHaveBeenCalledWith("/events/e-1/timetable/it-1/live-deck-public", { public: true }),
+    );
+  });
+
+  it("担当者本人には非公開の印だけが出て、スイッチは出ない", async () => {
+    items = [{ ...ITEM, speaker: ME, speakerUserId: ME.id, liveDeck: DECK, liveDeckPublic: false }];
+    draw(false, false);
+    expect(await screen.findByText("非公開")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "参加者に公開" })).toBeNull();
+  });
+
+  it("参加者には、サーバーが返さない非公開のスライドのチップは出ない", async () => {
+    items = [{ ...ITEM }];
+    draw(false, false);
+    await screen.findByText("オープニング");
+    expect(screen.queryByText(/配信スライド/)).toBeNull();
+  });
+});

@@ -228,6 +228,16 @@ export function EventMaterials({ eventId, showManagementActions = true }: { even
                       sx={{ height: 18, fontSize: "0.7rem", mb: 0.5 }}
                     />
                   )}
+                  {/* 非公開の配信スライド（運営が公開していない）は、運営と担当者本人にだけ届く。そうと分かる印を出す */}
+                  {card.key.startsWith("d-") && it?.liveDeckPublic === false && (
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      icon={<LockOutlinedIcon sx={{ fontSize: 13 }} />}
+                      label={t("schedule.liveDeckPrivateChip")}
+                      sx={{ height: 18, fontSize: "0.7rem", mb: 0.5, mr: 0.5 }}
+                    />
+                  )}
                   {m?.scheduleItem && (
                     <Chip
                       size="small"

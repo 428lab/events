@@ -24,16 +24,47 @@ const EFFECTIVE_LIVE_DECK_FROM = `FROM event_schedule_item s
 /** そのコマで有効なデッキ ID を返すスカラー副問い合わせ。引数は (eventId, itemId) */
 const EFFECTIVE_DECK_ID_OF_ITEM = `(SELECT d.id ${EFFECTIVE_LIVE_DECK_FROM} AND s.event_id = ? AND s.id = ?)`;
 
+/** **誰に配信スライドを見せるかの決まりはここ1か所**（オーナー 2026-11-30「公開するかはスタッフが選べるように」）。
+ * staff とそのコマの担当者本人には常に、ほかの人（参加者・未ログイン）には運営が公開したコマだけ。
+ * タイムテーブルの応答（`liveDeck`）と、それを元にする発表資料の一覧がこれを通す */
+export function canSeeLiveDeck(
+  viewer: { isStaff: boolean; userId: string | null },
+  speakerUserId: string | null,
+  isPublic: boolean,
+): boolean {
+  return viewer.isStaff || isPublic || (viewer.userId !== null && speakerUserId === viewer.userId);
+}
+
 export const presenterSlidesRepo = {
   /** イベント内で有効な紐付けをすべて返す（コマ ID → デッキの要約。一覧で /d/:slug を開くための slug と OG の版も） */
   async effectiveDecks(eventId: string): Promise<Map<string, LiveDeckSummary>> {
-    const rows = await many<{ item_id: string; deck_id: string; slug: string; title: string; slide_count: number; og: number | null }>(
-      `SELECT s.id AS item_id, d.id AS deck_id, d.slug AS slug, d.title AS title, d.og_image_version AS og,
+    return new Map([...(await this.effectiveDeckLinks(eventId))].map(([id, l]) => [id, l.deck]));
+  },
+
+  /** effectiveDecks に、参加者に公開しているか（`live_deck_public`、運営がコマごとに選ぶ）を添えたもの。
+   * 誰に見せてよいかは `canSeeLiveDeck` で決める */
+  async effectiveDeckLinks(eventId: string): Promise<Map<string, { deck: LiveDeckSummary; isPublic: boolean }>> {
+    const rows = await many<{ item_id: string; deck_id: string; slug: string; title: string; slide_count: number; og: number | null; pub: number }>(
+      `SELECT s.id AS item_id, d.id AS deck_id, d.slug AS slug, d.title AS title, d.og_image_version AS og, s.live_deck_public AS pub,
           CASE WHEN json_valid(d.content) THEN COALESCE(json_array_length(d.content, '$.slides'), 0) ELSE 0 END AS slide_count
         ${EFFECTIVE_LIVE_DECK_FROM} AND s.event_id = ?`,
       eventId,
     );
-    return new Map(rows.map((r) => [r.item_id, { id: r.deck_id, slug: r.slug, title: r.title, slideCount: r.slide_count, ogImageVersion: r.og }]));
+    return new Map(rows.map((r) => [r.item_id, {
+      deck: { id: r.deck_id, slug: r.slug, title: r.title, slideCount: r.slide_count, ogImageVersion: r.og },
+      isPublic: r.pub === 1,
+    }]));
+  },
+
+  /** 運営が、コマの配信スライドを参加者に公開するかを選ぶ。参加者に見せるコマだけ（裏方・未割り当ては 0 行）。
+   * 権限（staff）は呼び出し側の門と、同じ batch の書き込みガードで確かめる */
+  async setPublic(eventId: string, itemId: string, isPublic: boolean, writer: EventWriter): Promise<number> {
+    const [changed] = await eventWrite(writer, [{
+      sql: `UPDATE event_schedule_item SET live_deck_public = ?
+        WHERE event_schedule_item.id = ? AND event_schedule_item.event_id = ? AND ${publicItemWhere("event_schedule_item")}`,
+      args: [isPublic ? 1 : 0, itemId, eventId],
+    }]);
+    return changed ?? 0;
   },
 
   /** 登壇者本人がコマにデッキを紐付ける（deckId）か、本人か staff が外す（null）。
