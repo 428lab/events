@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScheduleItem } from "@eventer/shared";
 
 /** タイムテーブル行の「この発表で使うスライド」(#571)。
- * 付けられるのは担当者本人だけ、staff は外すだけ、参加者には出さない。 */
+ * 付けられるのは担当者本人だけ、staff は外すだけ。紐付けたスライドは誰にでも見え、
+ * タップでスライドを開く（オーナー 2026-11-29。docs/talk-materials.md）。 */
 
 const { getMock, putMock } = vi.hoisted(() => ({ getMock: vi.fn(), putMock: vi.fn() }));
 
@@ -48,6 +49,8 @@ const talk = (over: Partial<ScheduleItem> = {}): ScheduleItem => ({
 
 let items: ScheduleItem[] = [];
 
+const DECK1 = { id: "d-1", slug: "s1", title: "社内ツール", slideCount: 12, ogImageVersion: null };
+
 function draw(isStaff: boolean) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -78,7 +81,7 @@ beforeEach(() => {
     }
     throw new Error(`unexpected path: ${path}`);
   });
-  putMock.mockResolvedValue({ liveDeck: { id: "d-1", title: "社内ツール", slideCount: 12 } });
+  putMock.mockResolvedValue({ liveDeck: DECK1 });
 });
 
 describe("配信スライドの紐付け (#571)", () => {
@@ -95,31 +98,44 @@ describe("配信スライドの紐付け (#571)", () => {
     await waitFor(() => expect(putMock).toHaveBeenCalledWith("/events/e-1/timetable/it-1/live-deck", { deckId: "d-1" }));
   });
 
-  it("紐付け済みなら本人にはチップが出て、選び直しと外すができる", async () => {
-    items = [talk({ liveDeck: { id: "d-1", title: "社内ツール", slideCount: 12 } })];
+  it("紐付け済みなら、チップはスライドを開くリンク。本人は「変更」で選び直し、外すこともできる", async () => {
+    items = [talk({ liveDeck: DECK1 })];
     draw(false);
-    fireEvent.click(await screen.findByText("配信スライド：社内ツール"));
+    const chip = await screen.findByRole("link", { name: /配信スライド：社内ツール/ });
+    expect(chip).toHaveAttribute("href", "/d/s1");
+    fireEvent.click(screen.getByRole("button", { name: "変更" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "このスライドを使う" })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole("button", { name: "紐付けを外す" }));
     await waitFor(() => expect(putMock).toHaveBeenCalledWith("/events/e-1/timetable/it-1/live-deck", { deckId: null }));
   });
 
-  it("staff には他人のコマの紐付けが見えて外せるが、付けるボタンは出ない", async () => {
+  it("staff には他人のコマの紐付けが見えて外せるが、付ける・変更のボタンは出ない", async () => {
     const other = { id: "u-2", username: "b", globalName: "B", avatarUrl: null };
     items = [
-      talk({ id: "it-1", speaker: other, speakerUserId: other.id, liveDeck: { id: "d-9", title: "B のスライド", slideCount: 4 } }),
+      talk({ id: "it-1", speaker: other, speakerUserId: other.id, liveDeck: { id: "d-9", slug: "s9", title: "B のスライド", slideCount: 4, ogImageVersion: null } }),
       talk({ id: "it-2", title: "LT 2", speaker: other, speakerUserId: other.id }),
     ];
     vi.spyOn(window, "confirm").mockReturnValue(true);
     draw(true);
     expect(await screen.findByText("配信スライド：B のスライド")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "この発表で使うスライドを選ぶ" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "変更" })).toBeNull();
     fireEvent.click(screen.getByTitle("紐付けを外す"));
     await waitFor(() => expect(putMock).toHaveBeenCalledWith("/events/e-1/timetable/it-1/live-deck", { deckId: null }));
   });
 
-  it("担当者でない参加者には何も出さず、裏方のコマには本人にも出さない", async () => {
+  it("担当者でない参加者にも紐付けたスライドのリンクが出て、/d/:slug を開ける。変更・外すは出ない", async () => {
+    const other = { id: "u-2", username: "b", globalName: "B", avatarUrl: null };
+    items = [talk({ id: "it-1", speaker: other, speakerUserId: other.id, liveDeck: { id: "d-9", slug: "s9", title: "B のスライド", slideCount: 4, ogImageVersion: null } })];
+    draw(false);
+    const chip = await screen.findByRole("link", { name: /配信スライド：B のスライド/ });
+    expect(chip).toHaveAttribute("href", "/d/s9");
+    expect(screen.queryByRole("button", { name: "変更" })).toBeNull();
+    expect(screen.queryByTitle("紐付けを外す")).toBeNull();
+  });
+
+  it("紐付けの無いコマでは、担当者でない参加者に何も出さず、裏方のコマには本人にも出さない", async () => {
     const other = { id: "u-2", username: "b", globalName: "B", avatarUrl: null };
     items = [
       talk({ id: "it-1", speaker: other, speakerUserId: other.id }),

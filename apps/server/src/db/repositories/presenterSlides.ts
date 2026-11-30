@@ -25,15 +25,15 @@ const EFFECTIVE_LIVE_DECK_FROM = `FROM event_schedule_item s
 const EFFECTIVE_DECK_ID_OF_ITEM = `(SELECT d.id ${EFFECTIVE_LIVE_DECK_FROM} AND s.event_id = ? AND s.id = ?)`;
 
 export const presenterSlidesRepo = {
-  /** イベント内で有効な紐付けをすべて返す（コマ ID → デッキの要約）。slug は引かない */
+  /** イベント内で有効な紐付けをすべて返す（コマ ID → デッキの要約。一覧で /d/:slug を開くための slug と OG の版も） */
   async effectiveDecks(eventId: string): Promise<Map<string, LiveDeckSummary>> {
-    const rows = await many<{ item_id: string; deck_id: string; title: string; slide_count: number }>(
-      `SELECT s.id AS item_id, d.id AS deck_id, d.title AS title,
+    const rows = await many<{ item_id: string; deck_id: string; slug: string; title: string; slide_count: number; og: number | null }>(
+      `SELECT s.id AS item_id, d.id AS deck_id, d.slug AS slug, d.title AS title, d.og_image_version AS og,
           CASE WHEN json_valid(d.content) THEN COALESCE(json_array_length(d.content, '$.slides'), 0) ELSE 0 END AS slide_count
         ${EFFECTIVE_LIVE_DECK_FROM} AND s.event_id = ?`,
       eventId,
     );
-    return new Map(rows.map((r) => [r.item_id, { id: r.deck_id, title: r.title, slideCount: r.slide_count }]));
+    return new Map(rows.map((r) => [r.item_id, { id: r.deck_id, slug: r.slug, title: r.title, slideCount: r.slide_count, ogImageVersion: r.og }]));
   },
 
   /** 登壇者本人がコマにデッキを紐付ける（deckId）か、本人か staff が外す（null）。

@@ -34,6 +34,7 @@ export * from "./meetPrizes.js";
 export * from "./bingo.js";
 export * from "./eventQa.js";
 export * from "./eventSchedule.js";
+export * from "./talkMaterials.js";
 export * from "./eventTodo.js";
 export * from "./eventDuty.js";
 export * from "./eventSurvey.js";

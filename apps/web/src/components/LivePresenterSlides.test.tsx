@@ -10,7 +10,7 @@ const A = { id: "u-a", username: "a", globalName: "佐藤", avatarUrl: null };
 const B = { id: "u-b", username: "b", globalName: "鈴木", avatarUrl: null };
 
 const presenters: LivePresenter[] = [
-  { itemId: "it-a", title: "社内ツール", startsAt: null, speaker: A, speakerName: "", linkable: true, deck: { id: "d-a", title: "社内ツール", slideCount: 3 } },
+  { itemId: "it-a", title: "社内ツール", startsAt: null, speaker: A, speakerName: "", linkable: true, deck: { id: "d-a", slug: "sa", title: "社内ツール", slideCount: 3, ogImageVersion: null } },
   { itemId: "it-b", title: "趣味の話", startsAt: null, speaker: B, speakerName: "", linkable: true, deck: null },
   { itemId: "it-c", title: "飛び入り", startsAt: null, speaker: null, speakerName: "ゲストさん", linkable: false, deck: null },
 ];

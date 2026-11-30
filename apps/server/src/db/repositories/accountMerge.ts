@@ -288,6 +288,9 @@ export const accountMergeRepo = {
       // Q&A の質問と一斉連絡の履歴 (#398)。付け替えないと (9) の user 削除で
       // ON DELETE CASCADE が発火し、本文ごと行が消える
       ["event_question", "user_id"],
+      // 参加者が出した発表資料（docs/talk-materials.md）。付け替えないと (9) の user 削除で
+      // ON DELETE CASCADE が発火し、出した資料ごと消える
+      ["event_talk_material", "user_id"],
       // 引き換えを付けた staff (#431)。付け替えないと (9) の user 削除で
       // ON DELETE SET NULL が発火し、誰が配ったかの記録が黙って消える
       ["event_prize_redemption", "redeemed_by"],
