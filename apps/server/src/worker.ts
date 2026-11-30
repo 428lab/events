@@ -20,7 +20,7 @@ import {
   EVENT_VIDEO_MAX_BYTES,
   gamificationFromStats,
 } from "@eventer/shared";
-import type { Event, User } from "@eventer/shared";
+import type { Deck, Event, User } from "@eventer/shared";
 import { authRoutes } from "./routes/auth.js";
 import { eventRoutes } from "./routes/events.js";
 import {
@@ -42,7 +42,8 @@ import { notificationRoutes } from "./routes/notifications.js";
 import { communityRoutes } from "./routes/communities.js";
 import { getCommunityImage } from "./routes/communityImages.js";
 import { deckRoutes } from "./routes/decks.js";
-import { getDeckImage } from "./routes/deckImages.js";
+import { getDeckImage, getDeckOgImage } from "./routes/deckImages.js";
+import { decksRepo } from "./db/repositories/decks.js";
 import { deckAgentRoutes } from "./routes/deckAgent.js";
 import { liveSetRoutes } from "./routes/liveSets.js";
 import { getLiveSetImage } from "./routes/liveSetImages.js";
@@ -394,6 +395,7 @@ api.get("/communities/:id/banner", getCommunityImage("banner"));
 api.route("/communities", communityRoutes);
 // 公開: スライド画像（認証不要。deckRoutes より先に登録）
 api.get("/decks/:id/images/:imageId", getDeckImage);
+api.get("/decks/:id/og-image", getDeckOgImage);
 api.route("/decks", deckRoutes);
 // AI エージェントの入口 (docs/agent-deck-token.md)。Bearer evd_ だけを読み、Cookie は見ない
 api.route("/agent", deckAgentRoutes);
@@ -546,31 +548,40 @@ async function loadIndexHtml(reqUrl: string): Promise<string> {
   return res.text();
 }
 
-/** /events/:id 用に OG メタを注入した HTML を返す（クローラ向け） */
-function injectEventOg(html: string, event: Event): string {
-  const url = `${env.appBaseUrl}/events/${event.id}`;
-  const title = escapeHtml(event.title);
-  const desc = escapeHtml((event.description || "").slice(0, 200));
-  // 画像なしイベントは既定OG画像にフォールバック
-  const image = escapeHtml(
-    event.imageUpdatedAt
-      ? `${env.appBaseUrl}/api/events/${event.id}/image?v=${event.imageUpdatedAt}`
-      : `${env.appBaseUrl}/og-default.png`,
-  );
+/** index.html の既定 OG・twitter を取り除き、そのページの OG を入れる（イベント・たまご・プロフィール・スライド共通）。
+ * 値はここでエスケープする */
+function injectOg(
+  html: string,
+  og: { pageTitle: string; title: string; description: string; url: string; image: string; card: "summary" | "summary_large_image" },
+): string {
   const tags = [
     `<meta property="og:type" content="website" />`,
-    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:title" content="${escapeHtml(og.title)}" />`,
     `<meta property="og:site_name" content="${SITE_NAME}" />`,
-    `<meta property="og:description" content="${desc}" />`,
-    `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:image" content="${image}" />`,
-    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta property="og:description" content="${escapeHtml(og.description)}" />`,
+    `<meta property="og:url" content="${escapeHtml(og.url)}" />`,
+    `<meta property="og:image" content="${escapeHtml(og.image)}" />`,
+    `<meta name="twitter:card" content="${og.card}" />`,
   ];
-  // index.html の既定OGを取り除いてからイベント固有を入れる（重複回避）
-  const cleaned = replaceTitle(html, pageTitle(event.title))
+  const cleaned = replaceTitle(html, og.pageTitle)
     .replace(/\s*<meta property="og:[^>]*>/g, "")
     .replace(/\s*<meta name="twitter:[^>]*>/g, "");
   return cleaned.replace("</head>", `${tags.join("\n")}\n</head>`);
+}
+
+/** /events/:id 用に OG メタを注入した HTML を返す（クローラ向け） */
+function injectEventOg(html: string, event: Event): string {
+  return injectOg(html, {
+    pageTitle: pageTitle(event.title),
+    title: event.title,
+    description: (event.description || "").slice(0, 200),
+    url: `${env.appBaseUrl}/events/${event.id}`,
+    // 画像なしイベントは既定OG画像にフォールバック
+    image: event.imageUpdatedAt
+      ? `${env.appBaseUrl}/api/events/${event.id}/image?v=${event.imageUpdatedAt}`
+      : `${env.appBaseUrl}/og-default.png`,
+    card: "summary_large_image",
+  });
 }
 
 // Ordinary SPA routes must precede the event-id pattern.
@@ -598,25 +609,14 @@ app.get("/s/:token", async (c) => {
 
 /** たまご用の OG メタ注入。メンバー限定はタイトルを漏らさないため注入しない */
 function injectRequestOg(html: string, req: EventRequestOg): string {
-  const url = `${env.appBaseUrl}/requests/${req.id}`;
-  const title = escapeHtml(`🥚 ${req.title}`);
-  const desc = escapeHtml(
-    `「あったらいいな」に賛同や開催宣言をしよう ／ ${(req.description || "").slice(0, 150)}`,
-  );
-  const image = escapeHtml(`${env.appBaseUrl}/og-default.png`);
-  const tags = [
-    `<meta property="og:type" content="website" />`,
-    `<meta property="og:title" content="${title}" />`,
-    `<meta property="og:site_name" content="${SITE_NAME}" />`,
-    `<meta property="og:description" content="${desc}" />`,
-    `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:image" content="${image}" />`,
-    `<meta name="twitter:card" content="summary" />`,
-  ];
-  const cleaned = replaceTitle(html, pageTitle(`🥚 ${req.title}`))
-    .replace(/\s*<meta property="og:[^>]*>/g, "")
-    .replace(/\s*<meta name="twitter:[^>]*>/g, "");
-  return cleaned.replace("</head>", `${tags.join("\n")}\n</head>`);
+  return injectOg(html, {
+    pageTitle: pageTitle(`🥚 ${req.title}`),
+    title: `🥚 ${req.title}`,
+    description: `「あったらいいな」に賛同や開催宣言をしよう ／ ${(req.description || "").slice(0, 150)}`,
+    url: `${env.appBaseUrl}/requests/${req.id}`,
+    image: `${env.appBaseUrl}/og-default.png`,
+    card: "summary",
+  });
 }
 interface EventRequestOg {
   id: string;
@@ -652,35 +652,43 @@ function injectProfileOg(
   user: User,
   summary: string,
 ): string {
-  // スペース入りハンドル (#236) でも有効なURLになるようエンコードする
-  const url = escapeHtml(
-    `${env.appBaseUrl}/users/${encodeURIComponent(user.username)}`,
-  );
   const name = pageTitle(user.globalName ?? user.username);
-  const title = escapeHtml(name);
-  const desc = escapeHtml(summary);
-  const image = escapeHtml(
-    /^[0-9a-f]{32}$/.test(user.cardImageGeneration ?? "") && user.cardImageUpdatedAt
+  return injectOg(html, {
+    pageTitle: name,
+    title: name,
+    description: summary,
+    // スペース入りハンドル (#236) でも有効なURLになるようエンコードする
+    url: `${env.appBaseUrl}/users/${encodeURIComponent(user.username)}`,
+    image: /^[0-9a-f]{32}$/.test(user.cardImageGeneration ?? "") && user.cardImageUpdatedAt
       ? `${env.appBaseUrl}/api/users/${user.id}/card-image?${
           user.cardImageKey ? `k=${user.cardImageKey}&` : ""
         }g=${user.cardImageGeneration}&v=${user.cardImageUpdatedAt}`
       : `${env.appBaseUrl}/og-default.png`,
-  );
-  const tags = [
-    `<meta property="og:type" content="website" />`,
-    `<meta property="og:title" content="${title}" />`,
-    `<meta property="og:site_name" content="${SITE_NAME}" />`,
-    `<meta property="og:description" content="${desc}" />`,
-    `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:image" content="${image}" />`,
     // カードPNGは 2148x1300 の横長なので large card。既定画像は通常カード
-    `<meta name="twitter:card" content="${user.cardImageUpdatedAt ? "summary_large_image" : "summary"}" />`,
-  ];
-  const cleaned = replaceTitle(html, name)
-    .replace(/\s*<meta property="og:[^>]*>/g, "")
-    .replace(/\s*<meta name="twitter:[^>]*>/g, "");
-  return cleaned.replace("</head>", `${tags.join("\n")}\n</head>`);
+    card: user.cardImageUpdatedAt ? "summary_large_image" : "summary",
+  });
 }
+
+/** スライド（/d/:slug）の OG（docs/slide-editor.md「共有リンクと OG 画像」）。スライドは slug を知っていれば
+ * 誰でも見られる（公開ビューア）ので、題名と OG 画像（1枚目）を出す。OG 画像がまだ無いデッキは既定画像 */
+function injectDeckOg(html: string, deck: Deck): string {
+  return injectOg(html, {
+    pageTitle: pageTitle(deck.title || "Untitled"),
+    title: deck.title || "Untitled",
+    description: `events lab のスライド（${deck.content.slides.length}枚）`,
+    url: `${env.appBaseUrl}/d/${encodeURIComponent(deck.slug)}`,
+    image: deck.ogImageVersion
+      ? `${env.appBaseUrl}/api/decks/${deck.id}/og-image?v=${deck.ogImageVersion}`
+      : `${env.appBaseUrl}/og-default.png`,
+    card: deck.ogImageVersion ? "summary_large_image" : "summary",
+  });
+}
+
+app.get("/d/:slug", async (c) => {
+  const html = await loadIndexHtml(c.req.url);
+  const deck = await decksRepo.findBySlug(c.req.param("slug"));
+  return c.html(deck ? injectDeckOg(html, deck) : html);
+});
 
 // /users/:handle（公開プロフィール）に OG メタを注入 (#193)
 app.get("/users/:handle", async (c) => {

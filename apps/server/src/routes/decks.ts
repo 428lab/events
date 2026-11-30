@@ -8,7 +8,7 @@ import { decksRepo } from "../db/repositories/decks.js";
 import { profileDecksRepo } from "../db/repositories/profileDecks.js";
 import { eventLiveStateRepo } from "../db/repositories/eventLiveState.js";
 import { publishLive } from "./liveControl.js";
-import { putDeckImage } from "./deckImages.js";
+import { putDeckImage, putDeckOgImage } from "./deckImages.js";
 import { postDeckImport } from "./deckImport.js";
 import { deckAgentSpecUrl, deckAgentTokenRoutes, hashDeckAgentToken, newDeckAgentToken } from "./deckAgent.js";
 import { deckAgentTokensRepo } from "../db/repositories/deckAgentTokens.js";
@@ -23,6 +23,9 @@ deckRoutes.route("/agent-tokens", deckAgentTokenRoutes);
 
 /** スライド画像アップロード（owner） */
 deckRoutes.put("/:id/images", putDeckImage);
+
+/** OG 画像のアップロード（編集できる人。docs/slide-editor.md「共有リンクと OG 画像」） */
+deckRoutes.put("/:id/og-image", putDeckOgImage);
 
 /** 「スライドをプロフィールに自動で載せる」（docs/slide-editor.md「プロフィールに載せる」）。
  * オンなら、載せないにしたもの以外の、載せられるデッキすべて（これから作るものも）が載る */

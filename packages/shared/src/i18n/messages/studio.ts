@@ -78,6 +78,7 @@ const ja = {
   deckTitlePlaceholder: "スライドのタイトル",
   deckNotFound: "スライドが見つかりません。",
   deckPublicViewer: "公開ビューア",
+  deckCopyShareLink: "共有リンクをコピー",
   /** 書き出し (docs/slide-editor.md 4.1) */
   deckExport: "書き出す",
   deckExportJson: "JSONで書き出す",
@@ -584,6 +585,7 @@ const en: Record<keyof typeof ja, string> = {
   deckTitlePlaceholder: "Slide deck title",
   deckNotFound: "This slide deck was not found.",
   deckPublicViewer: "Public viewer",
+  deckCopyShareLink: "Copy share link",
   deckExport: "Export",
   deckExportJson: "Export as JSON",
   deckExportPdf: "Save as PDF",

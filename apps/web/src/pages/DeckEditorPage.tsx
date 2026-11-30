@@ -67,6 +67,8 @@ import { useDeckSave } from "../lib/useDeckSave.js";
 import { useDeckSync } from "../lib/useDeckSync.js";
 import { DeckPresenceList, peerOutlinesOn } from "../components/DeckPresence.js";
 import { useDeckLeaveWarning } from "../lib/useDeckLeaveWarning.js";
+import { useDeckOgImage } from "../lib/useDeckOgImage.js";
+import { ShareButton } from "../components/ShareButton.js";
 import { useEditorHistory } from "../lib/editor/useEditorHistory.js";
 import { useEditorKeyboard } from "../lib/editor/useEditorKeyboard.js";
 import { useImagePicker } from "../lib/editor/useImagePicker.js";
@@ -206,6 +208,15 @@ export function DeckEditorPage() {
     setCopied(false);
   };
   useDeckLeaveWarning(saving.revision > 0 && !saving.saved, t("deckImport.leave"));
+  // 共有したときの OG 画像（1枚目）。保存済みの1枚目が変わったときだけ作り直す（docs/slide-editor.md「共有リンクと OG 画像」）
+  useDeckOgImage({
+    deckId: id,
+    enabled: Boolean(deck) && !conflict,
+    saved: saving.saved,
+    content,
+    ogImageVersion: deck?.ogImageVersion,
+    ogImageSlide: deck?.ogImageSlide,
+  });
 
   // AI に直してもらっている間（423）から戻ったら（取り消した・期限が切れた）、AI が書いた中身を読み直す。
   // 読み込み済みの古い中身のままだと、AI の版より前の版で保存して 409 になる（黙って上書きもしない）
@@ -384,6 +395,8 @@ export function DeckEditorPage() {
             {t("studio.deckPublicViewer")}
           </Button>
         )}
+        {/* 共有リンク（/d/:slug）をコピーする。リンクを知っている人はログインせずに見られる */}
+        {deck && <ShareButton title={title} url={`${window.location.origin}/d/${deck.slug}`} label={t("studio.deckCopyShareLink")} />}
         {/* 書き出すのは保存済みの中身（公開の取得と同じもの）。未保存のあいだは押せない */}
         {deck && <DeckExportMenu slug={deck.slug} disabled={!saving.saved || upload.isPending} />}
         {/* 自分のスライドを AI に直してもらう（チームのスライドはチームの欄から）。AI は保存済みの中身を読むので、
