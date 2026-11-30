@@ -18,6 +18,8 @@
 - server のテスト: `cd apps/server && node scripts/run-tests.mjs <test/xxx.test.ts>`
   - 1 ファイルなら約 10 秒。全件は引数なしで、20 シャードに分けて走る
 - DB の migration: `corepack pnpm migrate:local`
+- テストデータ: `node apps/server/scripts/seed-local.mjs [--phase live|before|ended]`（ローカル専用。dev を止めてから実行する）
+  - 開催中のイベント `/events/seed-meet-event` を作る。確定 11 人で、うち 5 人と出会い済み、出席チェック ON、順番待ちとキャンセルが 1 人ずつ
 
 ## 最小テストの決め方
 実装中は、触った範囲のテストだけを回す。**全件は PR を出す前に 1 回だけ**流す。
