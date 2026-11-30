@@ -393,10 +393,13 @@ export const eventScheduleRepo = {
                 speaker_user_id = ?, speaker_name = ?, material_url = ?,
                 material_og_image = ?, material_og_url = ?, sort_order = ?,
                 placement = ?, visibility = ?,
-                live_deck_id = CASE WHEN speaker_user_id IS ? THEN live_deck_id ELSE NULL END
+                live_deck_id = CASE WHEN speaker_user_id IS ? THEN live_deck_id ELSE NULL END,
+                live_deck_public = CASE WHEN speaker_user_id IS ? THEN live_deck_public ELSE 0 END
             WHERE id = ? AND event_id = ?`,
           // live_deck_id (#571) は登壇者本人の紐付けなので staff の全体保存では書かない。
           // ただし担当者が替わったら外す（前の担当者の同意は新しい担当者のコマに及ばない）。
+          // 公開（live_deck_public、運営がコマごとに選ぶ）も全体の保存では書かず、担当者が替わったら
+          // 非公開に戻す（新しい担当者のスライドを、運営が選ぶ前に公開しない）。
           // 右辺の speaker_user_id は更新前の値を読む
           args: [
             it.title,
@@ -411,6 +414,7 @@ export const eventScheduleRepo = {
             i,
             place.placement,
             place.visibility,
+            it.speakerUserId,
             it.speakerUserId,
             current.id,
             eventId,

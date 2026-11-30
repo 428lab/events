@@ -66,6 +66,9 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 function putLink(f: Fixture, itemId: string, cookie: string, deckId: string | null) {
   return SELF.fetch(`${BASE}/api/events/${f.eventId}/timetable/${itemId}/live-deck`, { method: "PUT", headers: { ...json, cookie }, body: JSON.stringify({ deckId }) });
 }
+function putPublic(f: Fixture, itemId: string, cookie: string, isPublic: boolean) {
+  return SELF.fetch(`${BASE}/api/events/${f.eventId}/timetable/${itemId}/live-deck-public`, { method: "PUT", headers: { ...json, cookie, origin: BASE }, body: JSON.stringify({ public: isPublic }) });
+}
 function patchState(f: Fixture, cookie: string, body: object) {
   return SELF.fetch(`${BASE}/api/events/${f.eventId}/live-state`, { method: "PATCH", headers: { ...json, cookie }, body: JSON.stringify(body) });
 }
@@ -111,15 +114,52 @@ describe("配信用デッキの紐付け PUT timetable/:itemId/live-deck (#571)"
     expect(raw?.n).toBe(0);
   });
 
-  it("紐付けたスライドは、タイムテーブルを見られる人なら誰にでも見え、/d/:slug で開ける（オーナー 2026-11-29）", async () => {
+  it("参加者に見せるかは運営がコマごとに選ぶ。既定は非公開で、staff と担当者本人にだけ見える（オーナー 2026-11-30）", async () => {
     const f = await fixture();
     await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA);
     const read = async (cookie?: string) => ((await (await SELF.fetch(`${BASE}/api/events/${f.eventId}/timetable`, { headers: cookie ? { cookie } : undefined })).json()) as { items: ScheduleItem[] }).items.find((it) => it.id === f.items.talkA)!;
     const expected = { id: f.deckA, slug: `slug${f.deckA.slice(0, 8)}`, title: "A のスライド", slideCount: 6, ogImageVersion: null };
-    // 登壇者でも staff でもない参加者、未ログインの閲覧者にも出る（タップでスライドを開くため）
-    for (const cookie of [f.speakerA.cookie, f.staff.cookie, f.other.cookie, undefined]) {
-      expect((await read(cookie)).liveDeck).toEqual(expected);
+    // 既定は非公開: 担当者本人と staff には出て、公開の状態も届く。ほかの参加者・未ログインには slug ごと出ない
+    for (const cookie of [f.speakerA.cookie, f.staff.cookie]) {
+      const it = await read(cookie);
+      expect(it.liveDeck).toEqual(expected);
+      expect(it.liveDeckPublic).toBe(false);
     }
+    for (const cookie of [f.other.cookie, undefined]) {
+      const it = await read(cookie);
+      expect(it.liveDeck ?? null).toBeNull();
+      expect(it.liveDeckPublic).toBeUndefined();
+    }
+    // 運営以外は切り替えられない（担当者本人でも）
+    for (const cookie of [f.other.cookie, f.speakerA.cookie]) {
+      expect((await putPublic(f, f.items.talkA, cookie, true)).status).toBe(403);
+    }
+    expect((await putPublic(f, f.items.backstageA, f.staff.cookie, true)).status).toBe(404);
+    expect((await putPublic(f, f.items.talkA, f.staff.cookie, true)).status).toBe(200);
+    // 公開したら、参加者・未ログインにも出て、タップで /d/:slug を開ける
+    for (const cookie of [f.other.cookie, undefined]) expect((await read(cookie)).liveDeck).toEqual(expected);
+    expect((await putPublic(f, f.items.talkA, f.staff.cookie, false)).status).toBe(200);
+    expect((await read(f.other.cookie)).liveDeck ?? null).toBeNull();
+  });
+
+  it("運営のタイムテーブル全体の保存では公開を変えず、担当者が替わったら非公開に戻す", async () => {
+    const f = await fixture();
+    await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA);
+    expect((await putPublic(f, f.items.talkA, f.staff.cookie, true)).status).toBe(200);
+    const pub = async () => (await env.DB.prepare("SELECT live_deck_public AS p FROM event_schedule_item WHERE id = ?").bind(f.items.talkA).first<{ p: number }>())!.p;
+    const staffView = (await (await SELF.fetch(`${BASE}/api/events/${f.eventId}/timetable`, { headers: { cookie: f.staff.cookie } })).json()) as { items: ScheduleItem[]; tracks: unknown[]; version: number };
+    const save = (items: ScheduleItem[], version: number) => SELF.fetch(`${BASE}/api/events/${f.eventId}/timetable`, {
+      method: "PUT", headers: { ...json, cookie: f.staff.cookie },
+      body: JSON.stringify({ version, items }),
+    });
+    const res = await save(staffView.items, staffView.version);
+    expect(res.status).toBe(200);
+    expect(await pub()).toBe(1);
+    // 担当者を B に替えて保存すると、紐付けは外れ、公開も 0 に戻る
+    const after = (await res.json()) as { items: ScheduleItem[]; version: number };
+    const changed = after.items.map((it) => (it.id === f.items.talkA ? { ...it, speakerUserId: f.speakerB.userId } : it));
+    expect((await save(changed, after.version)).status).toBe(200);
+    expect(await pub()).toBe(0);
   });
 });
 

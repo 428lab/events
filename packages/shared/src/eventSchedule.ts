@@ -52,9 +52,8 @@ export const eventTrackSchema = z.object({
 export type EventTrack = z.infer<typeof eventTrackSchema>;
 
 /** 登壇者がコマに紐付けた events lab のスライドの要約 (#571)。
- * 参加者に見せるコマなら**誰にでも**返し、タップでスライド（/d/:slug）を開けるようにする
- * （オーナー 2026-11-29「タイムテーブルで選んだイベントラボのスライド資料をタップしてもスライド表示にならない」。
- * それまでは slug を持たせず、担当者本人と staff にだけ返していた）。
+ * 担当者本人と staff、運営が公開したコマなら誰にでも返し、タップでスライド（/d/:slug）を開けるようにする
+ * （オーナー 2026-11-29「タップしてもスライド表示にならない」、2026-11-30「公開するかはスタッフが選べるように」）。
  * 発表資料の一覧（docs/talk-materials.md）でも、このデッキをそのコマの資料として出す */
 export const liveDeckSummarySchema = z.object({
   id: z.string(),
@@ -99,11 +98,18 @@ export const scheduleItemSchema = z.object({
   /** 割り当てられたトラックの ID。`placement` が `tracks` のときだけ非空。
    * `audience: "public"` で取った結果にスタッフ用トラックの ID は入らない (#383) */
   trackIds: z.array(z.string()),
-  /** 登壇者本人がこのコマに紐付けた配信用デッキ (#571)。**そのコマの担当者本人と staff にだけ**
-   * 有効な紐付けを入れる。それ以外の相手・紐付けが無いときは null か省略 */
+  /** 登壇者本人がこのコマに紐付けた配信用デッキ (#571)。そのコマの担当者本人と staff には常に、
+   * ほかの人には運営が公開したとき（`liveDeckPublic`）だけ入れる。それ以外・紐付けが無いときは null か省略 */
   liveDeck: liveDeckSummarySchema.nullable().optional(),
+  /** 配信スライドを参加者に公開するか（運営がコマごとに選ぶ。既定は非公開。オーナー 2026-11-30）。
+   * 担当者本人と staff にだけ返す（参加者には公開されたものしか届かないので要らない） */
+  liveDeckPublic: z.boolean().optional(),
 });
 export type ScheduleItem = z.infer<typeof scheduleItemSchema>;
+
+/** 運営が、コマの配信スライドを参加者に公開するかを選ぶ（オーナー 2026-11-30） */
+export const setScheduleLiveDeckPublicInput = z.object({ public: z.boolean() });
+export type SetScheduleLiveDeckPublicInput = z.infer<typeof setScheduleLiveDeckPublicInput>;
 
 /** 登壇者本人がコマに配信用デッキを紐付ける／外す (#571)。null で外す */
 export const setScheduleLiveDeckInput = z.object({

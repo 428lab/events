@@ -7,9 +7,11 @@ import {
   Card,
   CardContent,
   Chip,
+  FormControlLabel,
   IconButton,
   Link as MuiLink,
   Stack,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -35,6 +37,7 @@ import {
   useEventSchedule,
   useScheduleEditingState,
   useSetScheduleLiveDeck,
+  useSetScheduleLiveDeckPublic,
 } from "../api/eventScheduleHooks.js";
 import { formatTime } from "../lib/format.js";
 import { MaterialEditDialog } from "./MaterialEditDialog.js";
@@ -421,6 +424,7 @@ function LiveDeckRowControl({
 }) {
   const { t } = useTranslation();
   const unlink = useSetScheduleLiveDeck(eventId, item.id);
+  const setPublic = useSetScheduleLiveDeckPublic(eventId, item.id);
   if (item.visibility !== "public" || item.placement === "unassigned") return null;
   const deck = item.liveDeck;
   if (!deck) {
@@ -467,6 +471,33 @@ function LiveDeckRowControl({
         <Button size="small" onClick={onOpen} sx={{ minWidth: 0, py: 0 }}>
           {t("schedule.liveDeckChange")}
         </Button>
+      )}
+      {/* 参加者に公開するかは運営がコマごとに選ぶ（オーナー 2026-11-30。既定は非公開）。
+          サーバーは非公開のスライドを参加者に返さないので、ここに届くのは運営と担当者本人だけ */}
+      {isStaff ? (
+        <FormControlLabel
+          sx={{ ml: 0.5, mr: 0 }}
+          control={
+            <Switch
+              size="small"
+              checked={item.liveDeckPublic === true}
+              disabled={setPublic.isPending}
+              onChange={(e) => setPublic.mutate(e.target.checked)}
+            />
+          }
+          label={<Typography variant="caption">{t("schedule.liveDeckPublicSwitch")}</Typography>}
+        />
+      ) : (
+        item.liveDeckPublic === false && (
+          <Chip
+            size="small"
+            variant="outlined"
+            icon={<LockOutlinedIcon sx={{ fontSize: 13 }} />}
+            label={t("schedule.liveDeckPrivateChip")}
+            title={t("schedule.liveDeckPrivateHint")}
+            sx={{ height: 20, fontSize: "0.7rem" }}
+          />
+        )
       )}
     </Box>
   );

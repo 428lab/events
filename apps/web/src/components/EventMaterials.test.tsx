@@ -146,4 +146,11 @@ describe("発表資料の欄", () => {
     expect(await screen.findByRole("menuitem", { name: "直す" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "タイムテーブルの枠に付ける" })).toBeNull();
   });
+
+  it("運営には、非公開の配信スライドに「非公開」の印が付く", async () => {
+    items = [slot({ liveDeck: { id: "d-9", slug: "s9", title: "B のスライド", slideCount: 4, ogImageVersion: 5 }, liveDeckPublic: false })];
+    draw();
+    await screen.findByRole("link", { name: /LT 1/ });
+    expect(screen.getByText("非公開")).toBeInTheDocument();
+  });
 });

@@ -164,6 +164,19 @@ export function useUpdateScheduleMaterial(eventId: string, itemId: string) {
   });
 }
 
+/** 運営: コマの配信スライドを参加者に公開するか（オーナー 2026-11-30） */
+export function useSetScheduleLiveDeckPublic(eventId: string, itemId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (isPublic: boolean) =>
+      api.put<{ liveDeckPublic: boolean }>(
+        `/events/${eventId}/timetable/${itemId}/live-deck-public`,
+        { public: isPublic },
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["event", eventId, "timetable"] }),
+  });
+}
+
 /** 配信用デッキの紐付け (#571)。deckId を渡せば付ける（本人だけ）、null なら外す（本人か staff） */
 export function useSetScheduleLiveDeck(eventId: string, itemId: string) {
   const qc = useQueryClient();

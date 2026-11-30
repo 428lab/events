@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { saveScheduleInput, setScheduleLiveDeckInput, updateScheduleMaterialInput } from "@eventer/shared";
+import { saveScheduleInput, setScheduleLiveDeckInput, setScheduleLiveDeckPublicInput, updateScheduleMaterialInput } from "@eventer/shared";
 import type {
   SaveScheduleInput,
   ScheduleAudience,
   ScheduleEditingState,
   SetScheduleLiveDeckInput,
+  SetScheduleLiveDeckPublicInput,
   UpdateScheduleMaterialInput,
 } from "@eventer/shared";
 import type { AppEnv } from "../types.js";
@@ -22,7 +23,7 @@ import { eventScheduleRepo } from "../db/repositories/eventSchedule.js";
 import { eventScheduleStateRepo } from "../db/repositories/eventScheduleState.js";
 import { eventMembersRepo } from "../db/repositories/eventMembers.js";
 import { decksRepo } from "../db/repositories/decks.js";
-import { presenterSlidesRepo } from "../db/repositories/presenterSlides.js";
+import { canSeeLiveDeck, presenterSlidesRepo } from "../db/repositories/presenterSlides.js";
 
 /** タイムテーブルの編集中・版が変わったことを、開いている運営の画面へ知らせる
  * （topic `schedule-editing`、D-POLL-MIN 第5段階 5b-4）。定期の見張りの代わり */
@@ -72,11 +73,19 @@ export async function getEventTimetable(c: Context<AppEnv>) {
     ? "staff"
     : "public";
   const items = await eventScheduleRepo.listByEvent(eventId, audience);
-  // 登壇者がコマに紐付けた events lab のスライド (#571) は、見えるコマなら誰にでも添える
-  // （オーナー 2026-11-29: タップでスライドを開けるように。docs/talk-materials.md）。
+  // 登壇者がコマに紐付けた events lab のスライド (#571)。staff と担当者本人には常に、ほかの人には
+  // 運営が公開したコマだけ添える（オーナー 2026-11-29 タップで開く・2026-11-30 公開は運営が選ぶ。
+  // docs/talk-materials.md）。決まりは presenterSlides.ts の canSeeLiveDeck の1か所。
   // 有効な紐付けは参加者に見せるコマだけなので、裏方・未割り当てのコマには付かない
-  const decks = await presenterSlidesRepo.effectiveDecks(eventId);
-  for (const it of items) it.liveDeck = decks.get(it.id) ?? null;
+  const user = await currentUser(c);
+  const viewer = { isStaff: audience === "staff", userId: user?.id ?? null };
+  const links = await presenterSlidesRepo.effectiveDeckLinks(eventId);
+  for (const it of items) {
+    const link = links.get(it.id);
+    it.liveDeck = link && canSeeLiveDeck(viewer, it.speakerUserId, link.isPublic) ? link.deck : null;
+    // 公開の状態は、切り替える staff と、自分のスライドがどう見えているか知りたい担当者本人にだけ返す
+    if (link && canSeeLiveDeck(viewer, it.speakerUserId, false)) it.liveDeckPublic = link.isPublic;
+  }
   return c.json({
     items,
     tracks: await eventScheduleRepo.listTracks(eventId, audience),
@@ -285,6 +294,24 @@ eventScheduleRoutes.patch(
     const updated = await eventScheduleRepo.findItem(eventId, itemId, "public");
     if (!updated) return c.json({ error: "not_found" }, 404);
     return c.json({ item: updated });
+  },
+);
+
+/** 運営が、コマの配信スライドを参加者に公開するかを選ぶ（オーナー 2026-11-30「公開するかはスタッフが選べるように」）。
+ * タイムテーブル全体の保存（版の突き合わせあり）とは別の小さな書き込みにする。編集画面を開いたままでも衝突しない。
+ * 全体の保存（saveAll）はこの列を書かない。対象は参加者に見せるコマだけ（裏方・未割り当ては 404） */
+eventScheduleRoutes.put(
+  "/:id/timetable/:itemId/live-deck-public",
+  requireEventRole(["staff"]),
+  zValidator("json", setScheduleLiveDeckPublicInput),
+  async (c) => {
+    if (c.req.header("Origin") !== new URL(c.req.url).origin) return c.json({ error: "forbidden_origin" }, 403);
+    const eventId = c.req.param("id");
+    const itemId = c.req.param("itemId");
+    const { public: isPublic } = valid<SetScheduleLiveDeckPublicInput>(c, "json");
+    const changed = await presenterSlidesRepo.setPublic(eventId, itemId, isPublic, { eventId, actorId: c.get("user").id, permission: "manager" });
+    if (changed === 0) return c.json({ error: "not_found" }, 404);
+    return c.json({ liveDeckPublic: isPublic });
   },
 );
 
