@@ -81,6 +81,14 @@ describe("スライドの OG 画像", () => {
     expect(ogImageOf(await (await SELF.fetch(`${BASE}/d/${d.slug}`)).text())).toMatch(/\/og-default\.png$/);
   });
 
+  it("説明に枚数は出さない（オーナー 2026-11-29）", async () => {
+    const owner = await user();
+    const d = await deck(owner.id);
+    const html = await (await SELF.fetch(`${BASE}/d/${d.slug}`)).text();
+    expect(html).toContain('<meta property="og:description" content="events lab のスライド" />');
+    expect(html).not.toMatch(/枚）/);
+  });
+
   it("無い slug は素の SPA の HTML（題名を出さない）", async () => {
     const res = await SELF.fetch(`${BASE}/d/nosuchdeck0`);
     const html = await res.text();
