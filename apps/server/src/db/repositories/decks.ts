@@ -22,6 +22,9 @@ interface DeckRow {
   team_entry_id: string | null;
   revision: number;
   last_saved_by: string | null;
+  /** OG 画像の版と、それを作ったときの1枚目（0133） */
+  og_image_version: number | null;
+  og_image_slide: string | null;
 }
 
 /** そのデッキを編集できるか (docs/team-participation.md「チームのスライド」)。
@@ -90,6 +93,7 @@ function toEditDeck(row: EditRow): Deck {
       : null,
     lastSavedBy: row.last_saved_by && row.saver_name ? { id: row.last_saved_by, name: row.saver_name } : null,
     aiBackupAt: row.ai_backup_at,
+    ogImageSlide: row.og_image_slide ?? null,
   };
 }
 
@@ -135,6 +139,7 @@ function toDeck(row: DeckRow): Deck {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     revision: row.revision,
+    ogImageVersion: row.og_image_version ?? null,
   };
 }
 
@@ -217,6 +222,18 @@ export const decksRepo = {
       id,
       ...editableArgs(userId),
     );
+  },
+
+  /** OG 画像を上げたことを記録する（編集できる人だけ。判定と書き込みは同じ文）。
+   * slide は作ったときの1枚目（deckOgSlideKey）。版は時刻で、URL の ?v= に使う */
+  async setOgImage(id: string, userId: string, version: number, slide: string): Promise<boolean> {
+    return (await runCount(
+      `UPDATE deck SET og_image_version = ?, og_image_slide = ? WHERE id = ? AND ${deckEditableSql("deck")}`,
+      version,
+      slide,
+      id,
+      ...editableArgs(userId),
+    )) > 0;
   },
 
   /** 保存の応答に添える今の世代（§4.4）。鍵がまだ無ければ null */

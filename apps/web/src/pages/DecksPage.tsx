@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useCreateDeck, useDeleteDeck, useMyDecks, useMyTeamDecks, useSetDeckProfile } from "../api/deckHooks.js";
 import type { DeckSummary } from "@eventer/shared";
 import { formatDateTime } from "../lib/format.js";
+import { ShareButton } from "../components/ShareButton.js";
 
 export function DecksPage() {
   const { t } = useTranslation();
@@ -136,6 +137,8 @@ function DeckCard({ deck: d, onOpen, deletable = false }: { deck: DeckSummary; o
           <VisibilityOutlinedIcon sx={{ fontSize: 16 }} aria-hidden />
           <Typography variant="caption">{t("studio.deckViews", { n: d.views ?? 0 })}</Typography>
         </Stack>
+        {/* 共有リンク（/d/:slug）をコピー */}
+        <ShareButton title={title} url={`${window.location.origin}/d/${d.slug}`} />
         {/* スライドを消す（2026-11-27、利用者から「削除ができない」。サーバーの DELETE /decks/:id はあったが画面に入口が無かった） */}
         {deletable && !d.team && (
           <Button

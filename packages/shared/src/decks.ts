@@ -68,8 +68,23 @@ export const deckSchema = z.object({
   lastSavedBy: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   /** 「AIの変更を取り消す」で戻せる中身があれば、その控えの時刻（docs/agent-deck-token.md §4c）。編集用の取得でだけ返す */
   aiBackupAt: z.number().nullable().optional(),
+  /** OG 画像（/d/:slug を貼ったときの大きな画像）の版。無い・古いときは null。公開の閲覧でも返す */
+  ogImageVersion: z.number().nullable().optional(),
+  /** OG 画像を作ったときの1枚目（JSON）。編集画面が今の1枚目と比べて作り直すかを決める。編集用の取得でだけ返す */
+  ogImageSlide: z.string().nullable().optional(),
 });
 export type Deck = z.infer<typeof deckSchema>;
+
+/** OG 画像の大きさ（docs/slide-editor.md「共有リンクと OG 画像」）。スライドと同じ 16:9 で、横 1200px */
+export const DECK_OG_W = 1200;
+export const DECK_OG_H = 675;
+/** OG 画像の上限（PNG） */
+export const DECK_OG_MAX_BYTES = 2 * 1024 * 1024;
+
+/** OG 画像を作り直すかの比べ方。1枚目の中身（無ければ空）を JSON にしたもの */
+export function deckOgSlideKey(content: DeckContent): string {
+  return JSON.stringify(content.slides[0] ?? null);
+}
 
 /** チームのスライドの状態（そのチームのメンバーと運営だけが取れる） */
 export const teamDeckInfoSchema = z.object({

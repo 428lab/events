@@ -15,6 +15,7 @@ import { SlideStage } from "../components/SlideStage.js";
 import { DeckExportMenu } from "../components/DeckExportMenu.js";
 import { DECK_H, DECK_W } from "@eventer/shared";
 import { ensureDeckFonts } from "../lib/deckFonts.js";
+import { ShareButton } from "../components/ShareButton.js";
 
 /** 「拡大して読む」の倍率。画面に合わせた幅に掛ける（オーナー指摘 2026-11-22: 等倍 960px に
  *  切り替えるだけでは、PC の画面ではほとんど大きくならなかった） */
@@ -211,6 +212,8 @@ export function DeckViewerPage() {
         <IconButton onClick={fullscreen} title={t("studio.deckFullscreen")}>
           <FullscreenIcon />
         </IconButton>
+        {/* 見ている人も共有リンクをコピーできる（ビューアはリンクを知っていれば誰でも見られる） */}
+        <ShareButton title={deck.title} url={`${window.location.origin}/d/${deck.slug}`} />
       </Stack>
       <Box sx={{ display: "flex", justifyContent: "center" }}>
         <DeckExportMenu slug={slug} deck={deck} />

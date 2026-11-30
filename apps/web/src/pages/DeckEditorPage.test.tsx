@@ -28,6 +28,9 @@ vi.mock("../api/client.js", async (orig) => {
   return { ...real, api: { ...real.api, get: vi.fn(async () => mocks.latest) } };
 });
 
+// OG 画像の作り直し（canvas）は jsdom では描けない。いつ上げるかは useDeckOgImage.test で押さえる
+vi.mock("../lib/useDeckOgImage.js", () => ({ useDeckOgImage: () => undefined }));
+
 vi.mock("../api/deckHooks.js", () => ({
   useDeck: () => ({
     data: mocks.deck,
