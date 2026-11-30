@@ -72,15 +72,11 @@ export async function getEventTimetable(c: Context<AppEnv>) {
     ? "staff"
     : "public";
   const items = await eventScheduleRepo.listByEvent(eventId, audience);
-  // 配信用デッキの紐付け (#571) は、そのコマの担当者本人と staff にだけ添える。
-  // 参加者には出さない（公開したいものは資料URLに載せる、という分け方）
-  const viewer = await currentUser(c);
-  if (viewer && (audience === "staff" || items.some((it) => it.speakerUserId === viewer.id))) {
-    const decks = await presenterSlidesRepo.effectiveDecks(eventId);
-    for (const it of items) {
-      if (audience === "staff" || it.speakerUserId === viewer.id) it.liveDeck = decks.get(it.id) ?? null;
-    }
-  }
+  // 登壇者がコマに紐付けた events lab のスライド (#571) は、見えるコマなら誰にでも添える
+  // （オーナー 2026-11-29: タップでスライドを開けるように。docs/talk-materials.md）。
+  // 有効な紐付けは参加者に見せるコマだけなので、裏方・未割り当てのコマには付かない
+  const decks = await presenterSlidesRepo.effectiveDecks(eventId);
+  for (const it of items) it.liveDeck = decks.get(it.id) ?? null;
   return c.json({
     items,
     tracks: await eventScheduleRepo.listTracks(eventId, audience),

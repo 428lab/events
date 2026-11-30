@@ -1,3 +1,4 @@
+import { talkMaterialsRepo } from "../db/repositories/talkMaterials.js";
 import { eventScheduleRepo } from "../db/repositories/eventSchedule.js";
 import { takeOgFetchSlot } from "../runtime.js";
 import { MAX_REDIRECTS, isPrivateHost } from "./urlGuard.js";
@@ -91,6 +92,24 @@ async function fetchOgImage(url: string): Promise<string> {
     return "";
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** 参加者が出した発表資料（docs/talk-materials.md）の OG 画像。コマの資料と同じ取り方で、同じく失敗も記録する */
+export async function refreshTalkMaterialMeta(eventId: string): Promise<void> {
+  const targets = await talkMaterialsRepo.listNeedingOgRefresh(eventId, MAX_ITEMS_PER_RUN);
+  for (const t of targets) {
+    let image = "";
+    try {
+      image = await fetchOgImage(t.url);
+    } catch {
+      // 取得失敗は画像なしとしてキャッシュする
+    }
+    try {
+      await talkMaterialsRepo.setOgMeta(t.id, image, t.url);
+    } catch {
+      // 次に直したときに再試行される
+    }
   }
 }
 

@@ -51,12 +51,18 @@ export const eventTrackSchema = z.object({
 });
 export type EventTrack = z.infer<typeof eventTrackSchema>;
 
-/** 配信で使うデッキの要約 (#571)。**slug は持たせない**
- * （slug を知っていれば公開ページから中身が読めるため） */
+/** 登壇者がコマに紐付けた events lab のスライドの要約 (#571)。
+ * 参加者に見せるコマなら**誰にでも**返し、タップでスライド（/d/:slug）を開けるようにする
+ * （オーナー 2026-11-29「タイムテーブルで選んだイベントラボのスライド資料をタップしてもスライド表示にならない」。
+ * それまでは slug を持たせず、担当者本人と staff にだけ返していた）。
+ * 発表資料の一覧（docs/talk-materials.md）でも、このデッキをそのコマの資料として出す */
 export const liveDeckSummarySchema = z.object({
   id: z.string(),
+  slug: z.string(),
   title: z.string(),
   slideCount: z.number(),
+  /** スライドの OG 画像の版（一覧のサムネ）。無ければ null */
+  ogImageVersion: z.number().nullable(),
 });
 export type LiveDeckSummary = z.infer<typeof liveDeckSummarySchema>;
 

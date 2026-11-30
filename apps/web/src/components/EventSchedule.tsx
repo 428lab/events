@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
+  Box,
   Button,
   Card,
   CardContent,
@@ -24,6 +25,7 @@ import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import ViewWeekOutlinedIcon from "@mui/icons-material/ViewWeekOutlined";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import SlideshowOutlinedIcon from "@mui/icons-material/SlideshowOutlined";
+import CollectionsBookmarkOutlinedIcon from "@mui/icons-material/CollectionsBookmarkOutlined";
 import CancelIcon from "@mui/icons-material/Cancel";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import { computeScheduleTimes, publicTracks } from "@eventer/shared";
@@ -121,6 +123,23 @@ export function EventSchedule({
             {t("schedule.timetable")}
           </Typography>
           <Stack direction="row" alignItems="center" spacing={0.5}>
+            {/* 発表資料の欄へ（オーナー 2026-11-29「登壇資料がどこにあるか見つけられなかった」）。
+                資料のあるコマがあるときだけ。欄はイベントページのこのすぐ下（id="materials"） */}
+            {!showManagementActions && !editing && items.some((it) => it.materialUrl !== "" || it.liveDeck) && (
+              <Button
+                size="small"
+                href="#materials"
+                onClick={(e) => {
+                  const target = document.getElementById("materials");
+                  if (!target) return;
+                  e.preventDefault();
+                  target.scrollIntoView?.({ behavior: "smooth", block: "start" });
+                }}
+                startIcon={<CollectionsBookmarkOutlinedIcon fontSize="small" />}
+              >
+                {t("schedule.materialsLink")}
+              </Button>
+            )}
             {/* 並行して走っているのが見える専用画面への導線 (#338)。
                 トラックが2本以上ないと格子にする意味がないので出さない。
                 数えるのは**公開トラックだけ** (#383)。スタッフ用の列を1本
@@ -403,7 +422,6 @@ function LiveDeckRowControl({
   const { t } = useTranslation();
   const unlink = useSetScheduleLiveDeck(eventId, item.id);
   if (item.visibility !== "public" || item.placement === "unassigned") return null;
-  if (!isSpeakerSelf && !isStaff) return null;
   const deck = item.liveDeck;
   if (!deck) {
     if (!isSpeakerSelf) return null;
@@ -419,25 +437,37 @@ function LiveDeckRowControl({
       </Button>
     );
   }
+  // 紐付けたスライドは誰にでも見せ、タップでスライドを開く（オーナー 2026-11-29。docs/talk-materials.md）。
+  // 選び直しは本人だけの「変更」、外すのは本人か staff の × に分ける（チップを押して選び直しにしない）
   const label = t("schedule.liveDeckChip", { title: deck.title || t("studio.untitledDeck") });
+  const canUnlink = isSpeakerSelf || isStaff;
   return (
-    <Chip
-      size="small"
-      color="primary"
-      variant="outlined"
-      icon={<SlideshowOutlinedIcon />}
-      label={label}
-      title={label}
-      onClick={isSpeakerSelf ? onOpen : undefined}
-      onDelete={
-        unlink.isPending
-          ? undefined
-          : () => {
-              if (window.confirm(t("schedule.liveDeckUnlinkConfirm", { title: item.title }))) unlink.mutate(null);
-            }
-      }
-      deleteIcon={<CancelIcon titleAccess={t("schedule.liveDeckUnlink")} />}
-      sx={{ mt: 0.5, maxWidth: "100%" }}
-    />
+    <Box sx={{ mt: 0.5, display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap", maxWidth: "100%" }}>
+      <Chip
+        size="small"
+        color="primary"
+        variant="outlined"
+        icon={<SlideshowOutlinedIcon />}
+        label={label}
+        title={t("schedule.liveDeckOpen")}
+        component={RouterLink}
+        to={`/d/${encodeURIComponent(deck.slug)}`}
+        clickable
+        onDelete={
+          !canUnlink || unlink.isPending
+            ? undefined
+            : () => {
+                if (window.confirm(t("schedule.liveDeckUnlinkConfirm", { title: item.title }))) unlink.mutate(null);
+              }
+        }
+        deleteIcon={canUnlink ? <CancelIcon titleAccess={t("schedule.liveDeckUnlink")} /> : undefined}
+        sx={{ maxWidth: "100%" }}
+      />
+      {isSpeakerSelf && (
+        <Button size="small" onClick={onOpen} sx={{ minWidth: 0, py: 0 }}>
+          {t("schedule.liveDeckChange")}
+        </Button>
+      )}
+    </Box>
   );
 }

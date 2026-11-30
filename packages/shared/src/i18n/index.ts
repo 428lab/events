@@ -37,6 +37,7 @@ import { savedDefaults } from "./messages/savedDefaults.js";
 import { communityRole, profile } from "./messages/profile.js";
 import { preSurvey } from "./messages/preSurvey.js";
 import { schedule } from "./messages/schedule.js";
+import { talkMaterials } from "./messages/talkMaterials.js";
 import { linkError, settings } from "./messages/settings.js";
 import { studio } from "./messages/studio.js";
 import { warikan } from "./messages/warikan.js";
@@ -89,6 +90,7 @@ export const translations = {
     eventManagement: eventManagement.ja,
     eventSocial: eventSocial.ja,
     schedule: schedule.ja,
+    talkMaterials: talkMaterials.ja,
     preSurvey: preSurvey.ja,
     staffOps: staffOps.ja,
     staffInviteError: staffInviteError.ja,
@@ -142,6 +144,7 @@ export const translations = {
     eventManagement: eventManagement.en,
     eventSocial: eventSocial.en,
     schedule: schedule.en,
+    talkMaterials: talkMaterials.en,
     preSurvey: preSurvey.en,
     staffOps: staffOps.en,
     staffInviteError: staffInviteError.en,

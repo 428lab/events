@@ -139,6 +139,8 @@ const OPEN_ROUTES = new Set<string>([
   "GET /api/events/:id/submissions",
   "GET /api/events/:id/survey",
   "GET /api/events/:id/timetable",
+  // 参加者が出した発表資料（docs/talk-materials.md）。タイムテーブルと同じく、イベントを見られる人に見せる
+  "GET /api/events/:id/talk-materials",
 
   /* ── 公開の読み取り: メディアの実体。未ログインで見える一覧や
    *    OGクローラ・メールクライアントから直接引かれる ─────── */
@@ -180,7 +182,7 @@ const OPEN_ROUTES = new Set<string>([
 
 /** `OPEN_ROUTES` の件数。表を1行足すとここも動かすことになるので、
  * 「テストを通すためにこっそり1本開ける」が差分に必ず現れる */
-const EXPECTED_OPEN_COUNT = 96; // +2: スライドの OG 画像と /d/:slug の OG 注入 (docs/slide-editor.md §3.5)。 +2: プロフィールのスライド一覧とスライドの表示回数ビーコン。 +1: イベントページの発表スライド (presented-decks)。+4: AI エージェントの入口3本と agent.md (docs/agent-deck-token.md)
+const EXPECTED_OPEN_COUNT = 97; // +1: 参加者が出した発表資料 (docs/talk-materials.md)。 +2: スライドの OG 画像と /d/:slug の OG 注入 (docs/slide-editor.md §3.5)。 +2: プロフィールのスライド一覧とスライドの表示回数ビーコン。 +1: イベントページの発表スライド (presented-decks)。+4: AI エージェントの入口3本と agent.md (docs/agent-deck-token.md)
 
 const UUID = "00000000-0000-4000-8000-000000000000";
 const probe = (p: string) =>

@@ -112,6 +112,9 @@ const ja = {
   /** 配信で使うスライドの紐付け (#571)。登壇者本人が自分のコマに付ける */
   liveDeckChoose: "この発表で使うスライドを選ぶ",
   liveDeckChip: "配信スライド：{{title}}",
+  liveDeckOpen: "スライドを開く",
+  liveDeckChange: "変更",
+  materialsLink: "発表資料",
   liveDeckDialogTitle: "「{{title}}」で使うスライド",
   liveDeckDialogLead: "自分の events lab スライドから選びます。発表ごとに1つ選べます。",
   liveDeckConsent:
@@ -330,6 +333,9 @@ const en: Record<keyof typeof ja, string> = {
 
   liveDeckChoose: "Choose the slides for this talk",
   liveDeckChip: "Stream slides: {{title}}",
+  liveDeckOpen: "Open the slides",
+  liveDeckChange: "Change",
+  materialsLink: "Talk materials",
   liveDeckDialogTitle: "Slides for \"{{title}}\"",
   liveDeckDialogLead: "Pick one of your events lab slide decks. You can choose one per talk.",
   liveDeckConsent:

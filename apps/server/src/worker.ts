@@ -1,3 +1,4 @@
+import { getTalkMaterials, talkMaterialRoutes } from "./routes/talkMaterials.js";
 import { eventPreSurveyRepo } from "./db/repositories/eventPreSurvey.js";
 import { deleteMyEventAccess, eventAccessInviteRoutes, myEventInviteRoutes, myEventAccessRoutes } from "./routes/eventAccessInvites.js";
 import { canViewEvent, eventResponseHeaders, requireEventAccess } from "./auth/eventAccess.js";
@@ -241,6 +242,8 @@ api.get("/events/:id/photos/:photoId/comments", getPhotoComments);
 api.get("/events/:id/comments", getEventComments);
 // 公開: タイムテーブル (#116)（下書きはメンバーのみ。eventRoutes より先に登録）
 api.get("/events/:id/timetable", getEventTimetable);
+// 公開: 参加者が出した発表資料（docs/talk-materials.md。門は requireEventAccess。eventRoutes より先に登録）
+api.get("/events/:id/talk-materials", getTalkMaterials);
 // 公開: 事前アンケートの質問 (#152)（下書きはメンバーのみ。eventRoutes より先に登録）
 api.get("/events/:id/survey", getEventSurvey);
 // 公開: アクセス計測ビーコン（eventRoutes より先に登録）
@@ -277,6 +280,8 @@ api.route("/events", eventBingoRoutes);
 // 割り勘 (#556)（確定メンバーと帳簿の当事者のみ。公開の口は無い。要認証）
 api.route("/events", eventWarikanRoutes);
 api.route("/events", eventScheduleRoutes);
+// 発表資料を出す・直す・消す・コマに付ける（docs/talk-materials.md）
+api.route("/events", talkMaterialRoutes);
 // 準備の段取り TODO とガントチャート (#393)（そのイベントのスタッフのみ。要認証。
 // 参加者向けの経路は1本も作らない）
 api.route("/events", eventTodoRoutes);

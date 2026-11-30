@@ -443,10 +443,12 @@ export function EventDetailPage() {
         isStaff={isStaff}
       />
 
-      {bingo?.status === "ended" && bingoPanel}
-
-      {/* 登壇資料ギャラリー（資料URLのあるコマだけ。無ければ非表示） */}
+      {/* 発表資料（docs/talk-materials.md）。タイムテーブルのすぐ下に置く（オーナー 2026-11-29
+          「登壇資料がどこにあるか見つけられなかった」）。コマの資料・コマに紐付けたスライド・参加者が
+          出した資料を1つにまとめる。資料が無くても、出せる人には「発表資料を出す」と一緒に出る */}
       <EventMaterials showManagementActions={false} eventId={id} />
+
+      {bingo?.status === "ended" && bingoPanel}
 
       {/* いいねフィードバック (#155)。参加確定メンバー＋開始後のみ表示 */}
       <EventFeedback

@@ -136,6 +136,7 @@ beforeEach(() => {
     }
     if (path === "/events/e-1/timetable/editing") return editingState;
     if (path === "/events/e-1/members") return { members: [] };
+    if (path === "/events/e-1/talk-materials") return { materials: [], canPost: false, canManage: false };
     throw new Error(`unexpected path: ${path}`);
   });
   postMock.mockResolvedValue({ editor: null, version: 3 });

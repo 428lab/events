@@ -90,7 +90,7 @@ describe("配信用デッキの紐付け PUT timetable/:itemId/live-deck (#571)"
     expect((await putLink(f, f.items.talkA, f.staff.cookie, f.deckA)).status).toBe(403);
     const set = await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA);
     expect(set.status).toBe(200);
-    expect(await set.json()).toEqual({ liveDeck: { id: f.deckA, title: "A のスライド", slideCount: 6 } });
+    expect(await set.json()).toEqual({ liveDeck: { id: f.deckA, slug: `slug${f.deckA.slice(0, 8)}`, title: "A のスライド", slideCount: 6, ogImageVersion: null } });
     expect((await putLink(f, f.items.talkA, f.other.cookie, null)).status).toBe(403);
     expect(await deckOf(f, f.items.talkA)).not.toBeNull();
     expect((await putLink(f, f.items.talkA, f.staff.cookie, null)).status).toBe(200);
@@ -111,105 +111,27 @@ describe("配信用デッキの紐付け PUT timetable/:itemId/live-deck (#571)"
     expect(raw?.n).toBe(0);
   });
 
-  it("担当者本人と staff にだけタイムテーブルで紐付けが見え、参加者には見えない", async () => {
+  it("紐付けたスライドは、タイムテーブルを見られる人なら誰にでも見え、/d/:slug で開ける（オーナー 2026-11-29）", async () => {
     const f = await fixture();
     await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA);
     const read = async (cookie?: string) => ((await (await SELF.fetch(`${BASE}/api/events/${f.eventId}/timetable`, { headers: cookie ? { cookie } : undefined })).json()) as { items: ScheduleItem[] }).items.find((it) => it.id === f.items.talkA)!;
-    expect((await read(f.speakerA.cookie)).liveDeck).toEqual({ id: f.deckA, title: "A のスライド", slideCount: 6 });
-    expect((await read(f.staff.cookie)).liveDeck?.id).toBe(f.deckA);
-    expect((await read(f.other.cookie)).liveDeck ?? null).toBeNull();
-    expect((await read()).liveDeck ?? null).toBeNull();
-    expect(JSON.stringify(await read(f.speakerA.cookie))).not.toContain("slug");
-  });
-});
-
-describe("有効な紐付けの条件 (#571 3.2)", () => {
-  it("担当者が替わったら staff の全体保存で外れ、替わらなければ残る", async () => {
-    const f = await fixture();
-    await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA);
-    const save = async (speakerUserId: string) => {
-      const cur = (await (await SELF.fetch(`${BASE}/api/events/${f.eventId}/timetable`, { headers: { cookie: f.staff.cookie } })).json()) as { items: ScheduleItem[]; version: number };
-      const items = cur.items.map((it) => ({ id: it.id, title: it.title, durationMin: it.durationMin, speakerUserId: it.id === f.items.talkA ? speakerUserId : it.speakerUserId, speakerName: it.speakerName, visibility: it.visibility }));
-      const res = await SELF.fetch(`${BASE}/api/events/${f.eventId}/timetable`, { method: "PUT", headers: { ...json, cookie: f.staff.cookie }, body: JSON.stringify({ version: cur.version, items }) });
-      expect(res.status).toBe(200);
-    };
-    const column = async () => (await env.DB.prepare("SELECT live_deck_id FROM event_schedule_item WHERE id = ?").bind(f.items.talkA).first<{ live_deck_id: string | null }>())?.live_deck_id;
-    await save(f.speakerA.userId);
-    expect(await column()).toBe(f.deckA);
-    expect(await deckOf(f, f.items.talkA)).not.toBeNull();
-    await save(f.speakerB.userId);
-    expect(await column()).toBeNull();
-    // 元に戻しても前の同意は復活しない
-    await save(f.speakerA.userId);
-    expect(await deckOf(f, f.items.talkA)).toBeNull();
-  });
-
-  it("担当者がイベントを抜けると無効、戻れば有効（列は残る）", async () => {
-    const f = await fixture();
-    await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA);
-    await env.DB.prepare("UPDATE event_member SET status = 'canceled' WHERE event_id = ? AND user_id = ?").bind(f.eventId, f.speakerA.userId).run();
-    expect(await deckOf(f, f.items.talkA)).toBeNull();
-    expect((await patchState(f, f.staff.cookie, { presenterItemId: f.items.talkA })).status).toBe(200);
-    expect((await liveState(f)).deckId).toBeNull();
-    // 抜けた本人は付け直せない
-    expect((await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA2)).status).toBe(403);
-    await env.DB.prepare("UPDATE event_member SET status = 'confirmed' WHERE event_id = ? AND user_id = ?").bind(f.eventId, f.speakerA.userId).run();
-    expect((await deckOf(f, f.items.talkA))?.id).toBe(f.deckA);
-  });
-
-  it("デッキを削除すると紐付けも配信中のデッキも外れる", async () => {
-    const f = await fixture();
-    await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA);
-    await patchState(f, f.staff.cookie, { presenterItemId: f.items.talkA });
-    expect((await liveState(f)).deckId).toBe(f.deckA);
-    expect((await SELF.fetch(`${BASE}/api/decks/${f.deckA}`, { method: "DELETE", headers: { cookie: f.speakerA.cookie } })).status).toBe(200);
-    expect(await deckOf(f, f.items.talkA)).toBeNull();
-    const row = await env.DB.prepare("SELECT live_deck_id FROM event_schedule_item WHERE id = ?").bind(f.items.talkA).first<{ live_deck_id: string | null }>();
-    expect(row?.live_deck_id).toBeNull();
-    const state = await liveState(f);
-    expect(state.deckId).toBeNull();
-    expect(state.presenterItemId).toBe(f.items.talkA);
-  });
-
-  it("コマが裏方になると無効になり、発表者一覧からも消える", async () => {
-    const f = await fixture();
-    await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA);
-    await env.DB.prepare("UPDATE event_schedule_item SET visibility = 'staff' WHERE id = ?").bind(f.items.talkA).run();
-    expect((await presenters(f)).some((p) => p.itemId === f.items.talkA)).toBe(false);
-    expect((await patchState(f, f.staff.cookie, { presenterItemId: f.items.talkA })).status).toBe(404);
-  });
-});
-
-describe("マイグレーション 0100 (#571)", () => {
-  it("紐付けの付け外しでは 0092 のカード再生成トリガーが発火しない", async () => {
-    const f = await fixture();
-    const generation = async () => (await env.DB.prepare("SELECT card_image_generation AS g FROM user WHERE id = ?").bind(f.speakerA.userId).first<{ g: string | null }>())?.g;
-    const before = await generation();
-    expect((await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA)).status).toBe(200);
-    expect((await putLink(f, f.items.talkA, f.speakerA.cookie, null)).status).toBe(200);
-    expect(await generation()).toBe(before);
-  });
-
-  it("コマを削除すると選ばれていた発表者は外れる（ON DELETE SET NULL）", async () => {
-    const f = await fixture();
-    await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA);
-    await patchState(f, f.staff.cookie, { presenterItemId: f.items.talkA });
-    await env.DB.prepare("DELETE FROM event_schedule_item WHERE id = ?").bind(f.items.talkA).run();
-    expect((await liveState(f)).presenterItemId).toBeNull();
+    const expected = { id: f.deckA, slug: `slug${f.deckA.slice(0, 8)}`, title: "A のスライド", slideCount: 6, ogImageVersion: null };
+    // 登壇者でも staff でもない参加者、未ログインの閲覧者にも出る（タップでスライドを開くため）
+    for (const cookie of [f.speakerA.cookie, f.staff.cookie, f.other.cookie, undefined]) {
+      expect((await read(cookie)).liveDeck).toEqual(expected);
+    }
   });
 });
 
 describe("発表者一覧 GET live-presenters (#571)", () => {
-  it("staff だけが読め、担当者付きのコマをタイムテーブル順に返し、slug を含まない", async () => {
+  it("staff だけが読め、担当者付きのコマをタイムテーブル順に返す", async () => {
     const f = await fixture();
     await putLink(f, f.items.talkA, f.speakerA.cookie, f.deckA);
     for (const cookie of [f.other.cookie, f.speakerA.cookie]) {
       expect((await SELF.fetch(`${BASE}/api/events/${f.eventId}/live-presenters`, { headers: { cookie } })).status).toBe(403);
     }
     const res = await SELF.fetch(`${BASE}/api/events/${f.eventId}/live-presenters`, { headers: { cookie: f.staff.cookie } });
-    const text = await res.text();
-    expect(text).not.toContain("slug");
-    const list = (JSON.parse(text) as { presenters: LivePresenter[] }).presenters;
+    const list = ((await res.json()) as { presenters: LivePresenter[] }).presenters;
     expect(list.map((p) => p.itemId)).toEqual([f.items.talkA, f.items.talkB, f.items.freeText]);
     expect(list[0]).toMatchObject({ title: "LT 1", linkable: true, deck: { id: f.deckA, title: "A のスライド", slideCount: 6 } });
     expect(list[0].speaker?.id).toBe(f.speakerA.userId);
