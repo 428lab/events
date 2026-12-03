@@ -119,7 +119,7 @@ pnpm dev   # web: vite (127.0.0.1:4280) + API: wrangler dev (:8787、vite が /a
 ```
 
 - ローカルの環境変数はリポジトリ直下の `.dev.vars`。`ENVIRONMENT=development` にすると開発用ログイン（dev-login）が使える。
-- シークレット（OAuth の client id / secret: Discord・Google・GitHub・X、SESSION_SECRET）は `wrangler secret put` で登録し、リポジトリには入れない。アプリ運営管理者の指定は環境変数 `ADMIN_DISCORD_IDS`（`wrangler.toml` の `[vars]` ／ ローカルは `.dev.vars`）。
+- シークレット（OAuth の client id / secret: Discord・Google・GitHub・X、SESSION_SECRET）は `wrangler secret put` で登録し、リポジトリには入れない。アプリ運営管理者（運用者）の最初の1人は環境変数 `ADMIN_DISCORD_IDS`（`wrangler.toml` の `[vars]` ／ ローカルは `.dev.vars`）で指定し、それ以外は管理画面の「運用設定 → 運用者」から追加する（[docs/app-operators.md](docs/app-operators.md)）。
 - Bluesky ログインをローカルで試すときは、**ブラウザを `http://127.0.0.1:4280` で開く**こと（`localhost` で開くと、認可後に戻ったときに cookie のオリジンが違ってセッションが繋がらない）。シークレットの設定は不要です。詳細は `docs/bluesky-login.md` の9章。
 
 ## デプロイ

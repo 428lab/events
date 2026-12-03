@@ -20,7 +20,7 @@ async function canViewComments(eventId: string, c: Context): Promise<boolean> {
   if (event.status === "published") return true;
   const user = await currentUser(c);
   if (!user) return false;
-  if (isAppAdmin(user)) return true;
+  if (await isAppAdmin(user)) return true;
   return Boolean(await eventMembersRepo.find(eventId, user.id));
 }
 

@@ -65,7 +65,7 @@ export async function getEventScoreResults(c: Context) {
     const user = await currentUser(c);
     if (
       !user ||
-      (!isAppAdmin(user) && !(await eventMembersRepo.find(eventId, user.id)))
+      (!(await isAppAdmin(user)) && !(await eventMembersRepo.find(eventId, user.id)))
     ) {
       return c.json({ error: "forbidden" }, 403);
     }

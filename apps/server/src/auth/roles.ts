@@ -21,7 +21,7 @@ export function requireEventRole(
     const user = c.get("user");
     const eventId = c.req.param("id");
     if (!eventId) return c.json({ error: "event_id_required" }, 400);
-    if (isAppAdmin(user)) {
+    if (await isAppAdmin(user)) {
       await next();
       return;
     }

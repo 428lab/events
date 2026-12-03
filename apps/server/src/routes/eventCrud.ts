@@ -56,7 +56,7 @@ async function canAttachCommunity(
   communityId: string,
   user: User,
 ): Promise<boolean> {
-  if (isAppAdmin(user)) return true;
+  if (await isAppAdmin(user)) return true;
   return communitiesRepo.isManager(communityId, user.id);
 }
 

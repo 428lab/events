@@ -30,7 +30,7 @@ async function canView(
 ): Promise<boolean> {
   if (!req.membersOnly || !req.communityId) return true;
   if (!user) return false;
-  if (req.createdBy === user.id || isAppAdmin(user)) return true;
+  if (req.createdBy === user.id || (await isAppAdmin(user))) return true;
   const role = await communitiesRepo.memberRole(req.communityId, user.id);
   return role != null;
 }
@@ -130,7 +130,7 @@ export async function listCommunityRequests(
   user: User | null,
 ): Promise<EventRequest[]> {
   const includeMembersOnly = user
-    ? isAppAdmin(user) ||
+    ? (await isAppAdmin(user)) ||
       (await communitiesRepo.memberRole(communityId, user.id)) != null
     : false;
   return eventRequestsRepo.listByCommunity(communityId, includeMembersOnly, "open");
@@ -179,7 +179,7 @@ eventRequestRoutes.post(
         if (input.on && !req.membersOnly) {
           await communitiesRepo.join(req.communityId, user.id);
           joinedCommunity = true;
-        } else if (!isAppAdmin(user)) {
+        } else if (!(await isAppAdmin(user))) {
           return c.json({ error: "not_member" }, 403);
         }
       }
@@ -202,7 +202,7 @@ eventRequestRoutes.post(
     const req = await eventRequestsRepo.findById(c.req.param("id"));
     if (!req) return c.json({ error: "not_found" }, 404);
     const user = c.get("user");
-    if (req.createdBy !== user.id && !isAppAdmin(user)) {
+    if (req.createdBy !== user.id && !(await isAppAdmin(user))) {
       return c.json({ error: "forbidden" }, 403);
     }
     const { status } = valid<{ status: "open" | "closed" }>(c, "json");
@@ -219,7 +219,7 @@ eventRequestRoutes.post(
     const req = await eventRequestsRepo.findById(c.req.param("id"));
     if (!req) return c.json({ error: "not_found" }, 404);
     const user = c.get("user");
-    if (req.createdBy !== user.id && !isAppAdmin(user)) {
+    if (req.createdBy !== user.id && !(await isAppAdmin(user))) {
       return c.json({ error: "forbidden" }, 403);
     }
     const { on } = valid<{ on: boolean }>(c, "json");
@@ -236,7 +236,7 @@ eventRequestRoutes.post(
     const req = await eventRequestsRepo.findById(c.req.param("id"));
     if (!req) return c.json({ error: "not_found" }, 404);
     const user = c.get("user");
-    if (req.createdBy !== user.id && !isAppAdmin(user)) {
+    if (req.createdBy !== user.id && !(await isAppAdmin(user))) {
       return c.json({ error: "forbidden" }, 403);
     }
     const { on } = valid<{ on: boolean }>(c, "json");
@@ -250,7 +250,7 @@ eventRequestRoutes.delete("/:id", async (c) => {
   const req = await eventRequestsRepo.findById(c.req.param("id"));
   if (!req) return c.json({ error: "not_found" }, 404);
   const user = c.get("user");
-  if (req.createdBy !== user.id && !isAppAdmin(user)) {
+  if (req.createdBy !== user.id && !(await isAppAdmin(user))) {
     return c.json({ error: "forbidden" }, 403);
   }
   await eventRequestsRepo.delete(req.id);
@@ -272,7 +272,7 @@ eventRequestRoutes.post(
     const event = await eventsRepo.findById(eventId);
     if (!event) return c.json({ error: "event_not_found" }, 404);
     // リンクできるのはそのイベントの作成者のみ（他人のイベントを勝手に紐付けない）
-    if (event.createdBy !== user.id && !isAppAdmin(user)) {
+    if (event.createdBy !== user.id && !(await isAppAdmin(user))) {
       return c.json({ error: "forbidden" }, 403);
     }
     await eventRequestsRepo.linkEvent(req.id, eventId);

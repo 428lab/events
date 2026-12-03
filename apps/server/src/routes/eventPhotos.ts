@@ -49,7 +49,7 @@ async function canViewPhotos(eventId: string, c: Context): Promise<boolean> {
   if (event.photosPublic && event.status === "published") return true;
   const user = await currentUser(c);
   if (!user) return false;
-  if (isAppAdmin(user)) return true;
+  if (await isAppAdmin(user)) return true;
   const member = await eventMembersRepo.find(eventId, user.id);
   if (!member) return false;
   // 参加が確定していない人（落選・申込中・キャンセル待ち）は見られない (#289)。

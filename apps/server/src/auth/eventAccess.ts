@@ -4,11 +4,12 @@ import { one } from "../db/client.js";
 import { eventsRepo, type EventAccessRow } from "../db/repositories/events.js";
 import { env } from "../env.js";
 import { currentUser } from "./session.js";
+import { appAdminSql } from "./admin.js";
 
 /** Arguments are trusted SQL expressions, never request values. Bind user IDs and
  * the JSON administrator list at the call site, including in mutation statements. */
 export function eventManagerSql(event: string, user: string, adminIds: string): string {
-  return `(${user}.discord_id IN (SELECT value FROM json_each(${adminIds}))
+  return `(${appAdminSql(user, adminIds)}
     OR EXISTS (SELECT 1 FROM event_member access_staff
       WHERE access_staff.event_id = ${event}.id AND access_staff.user_id = ${user}.id
         AND access_staff.role = 'staff' AND access_staff.status <> 'canceled')

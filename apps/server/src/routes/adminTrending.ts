@@ -9,7 +9,7 @@ import { trendingRepo } from "../db/repositories/trending.js";
 /** 注目（トレンド）の閲覧（app admin のみ） (#259 PR1)。
  * 公開ランキングではないので、この経路以外からは参照させない */
 const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!isAppAdmin(c.get("user"))) return c.json({ error: "forbidden" }, 403);
+  if (!(await isAppAdmin(c.get("user")))) return c.json({ error: "forbidden" }, 403);
   await next();
 };
 

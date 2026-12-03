@@ -16,7 +16,6 @@ import {
 } from "../db/repositories/abuseFlags.js";
 import { notificationsRepo } from "../db/repositories/notifications.js";
 import { usersRepo } from "../db/repositories/users.js";
-import { env } from "../runtime.js";
 
 /** 異常行動の検知バッチ (#259 PR2)。
  * GitHub Actions の定時実行から POST /api/cron/detect-abuse 経由で呼ばれる
@@ -413,7 +412,7 @@ async function notifyAdmins(
   q: QueryCount,
 ): Promise<number> {
   q.n += 1;
-  const adminIds = await usersRepo.listIdsByDiscordIds(env.adminDiscordIds);
+  const adminIds = await usersRepo.listAppAdminIds();
   if (adminIds.length === 0) return 0;
   const lines = ABUSE_RULES.filter((r) => (byRule[r] ?? 0) > 0).map(
     (r) => `${ABUSE_RULE_LABELS[r]}: ${byRule[r]}件`,

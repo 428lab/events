@@ -33,7 +33,7 @@ import { photoR2Key, videoPosterR2Key } from "../lib/mediaCleanup.js";
  * 消さずに非表示にする。誤って対処しても戻せることと、通報対応の証跡が残ることを
  * 優先している。対処・復元はどちらも監査ログ (#248) に残す。 */
 const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!isAppAdmin(c.get("user"))) return c.json({ error: "forbidden" }, 403);
+  if (!(await isAppAdmin(c.get("user")))) return c.json({ error: "forbidden" }, 403);
   await next();
 };
 

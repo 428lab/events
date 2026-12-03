@@ -9,7 +9,7 @@ import { auditLogsRepo } from "../db/repositories/auditLogs.js";
 
 /** 監査ログの閲覧（app admin のみ） (#248) */
 const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!isAppAdmin(c.get("user"))) return c.json({ error: "forbidden" }, 403);
+  if (!(await isAppAdmin(c.get("user")))) return c.json({ error: "forbidden" }, 403);
   await next();
 };
 

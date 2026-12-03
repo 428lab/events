@@ -71,7 +71,7 @@ authRoutes.get("/me", async (c) => {
   if (user) {
     return c.json({
       user,
-      isAdmin: isAppAdmin(user),
+      isAdmin: await isAppAdmin(user),
       deletionGraceMs: env.deletionGraceMs,
       // お知らせとメールの言語 (#352)。画面は今の言語と違うときだけ PUT /api/me/language で知らせる
       noticeLanguage: await usersRepo.getLanguage(user.id),

@@ -65,7 +65,7 @@ async function canSeeMembersNote(
     return true;
   }
   if (!user) return false;
-  if (event.createdBy === user.id || isAppAdmin(user)) return true;
+  if (event.createdBy === user.id || (await isAppAdmin(user))) return true;
   return Boolean(
     event.communityId &&
       (await communitiesRepo.isManager(event.communityId, user.id)),

@@ -199,6 +199,19 @@ export const accountMergeRepo = {
       args: [winnerId, loserId],
     });
 
+    // (3-c) app_operator（アプリの運用者。docs/app-operators.md）は PK user_id。
+    //      どちらかが運用者なら、統合後も運用者（勝ち側に行があれば負け側の行を捨て、無ければ付け替える）。
+    //      added_by（追加した管理者）は下の simple で付け替える
+    stmts.push({
+      sql: `DELETE FROM app_operator WHERE user_id = ?
+            AND EXISTS (SELECT 1 FROM app_operator WHERE user_id = ?)`,
+      args: [loserId, winnerId],
+    });
+    stmts.push({
+      sql: "UPDATE app_operator SET user_id = ? WHERE user_id = ?",
+      args: [winnerId, loserId],
+    });
+
     // (4) user_follow: 両者間のフォロー（統合後の自己フォロー）と重複を削除
     stmts.push({
       sql: `DELETE FROM user_follow
@@ -330,6 +343,9 @@ export const accountMergeRepo = {
       // Discord / Slack 通知を登録した人 (docs/webhooks.md)。付け替えないと (9) の user 削除で
       // SET NULL が発火し、登録者が黙って消える（Webhook 自体はコミュニティ・イベントの持ち物で残る）
       ["webhook", "created_by"],
+      // アプリの運用者を追加した管理者（docs/app-operators.md）。付け替えないと (9) の user 削除で
+      // SET NULL が発火し、誰が追加したかが黙って消える
+      ["app_operator", "added_by"],
       ["live_set", "owner_id"],
     ];
     for (const [table, col] of simple) {

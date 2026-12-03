@@ -1,3 +1,4 @@
+import { appAdminSql } from "../../auth/admin.js";
 import { SURVEY_PRESET_QUESTIONS, SURVEY_PRESETS } from "@eventer/shared";
 import type {
   SaveSurveyQuestionItem,
@@ -188,7 +189,7 @@ export const eventSurveyRepo = {
           SELECT ?, ?, e.id, u.id, ?, ? FROM event e
           JOIN user u ON u.id = ? AND u.deleted_at IS NULL
           WHERE e.id = ? AND ${eventViewSql("e", "u.id", "?")}
-            AND (e.status = 'published' OR u.discord_id IN (SELECT value FROM json_each(?))
+            AND (e.status = 'published' OR ${appAdminSql("u", "?")}
               OR EXISTS (SELECT 1 FROM event_member m WHERE m.event_id = e.id
                 AND m.user_id = u.id AND m.status <> 'canceled'))
             AND NOT EXISTS (SELECT 1 FROM json_each(?) requested WHERE NOT EXISTS (

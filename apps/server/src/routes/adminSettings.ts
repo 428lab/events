@@ -15,7 +15,7 @@ import { recordAudit } from "../db/repositories/auditLogs.js";
 
 /** アプリ全体の運用設定（app admin のみ）。まずはチャットリレー (#199) */
 const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!isAppAdmin(c.get("user"))) return c.json({ error: "forbidden" }, 403);
+  if (!(await isAppAdmin(c.get("user")))) return c.json({ error: "forbidden" }, 403);
   await next();
 };
 

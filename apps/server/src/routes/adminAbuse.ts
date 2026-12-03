@@ -20,7 +20,7 @@ import { detectAbuse } from "../lib/detectAbuse.js";
 /** 異常行動の「要確認」リスト (#259 PR2)。app admin のみ。
  * ここに出るのは違反の断定ではなく、運営が目視するための候補 */
 const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!isAppAdmin(c.get("user"))) return c.json({ error: "forbidden" }, 403);
+  if (!(await isAppAdmin(c.get("user")))) return c.json({ error: "forbidden" }, 403);
   await next();
 };
 
