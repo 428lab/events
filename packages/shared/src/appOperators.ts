@@ -33,3 +33,14 @@ export const addAppOperatorInput = z.object({
   username: z.string().trim().transform((v) => v.replace(/^@/, "")).pipe(z.string().min(1).max(64)),
 });
 export type AddAppOperatorInput = z.infer<typeof addAppOperatorInput>;
+
+/** 追加の候補（管理者だけが引ける。在籍中のユーザーを名前・ハンドルの部分一致で最大 OPERATOR_CANDIDATE_LIMIT 件）。
+ * isAdmin は、すでに運用者（設定ファイル・追加）かどうか（候補には出すが、追加できないことを示す） */
+export const OPERATOR_CANDIDATE_LIMIT = 10;
+export interface AppOperatorCandidate extends AppOperatorUser {
+  isAdmin: boolean;
+}
+export interface AppOperatorCandidatesPayload {
+  candidates: AppOperatorCandidate[];
+}
+

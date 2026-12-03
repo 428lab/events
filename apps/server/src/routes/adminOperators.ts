@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
 import { addAppOperatorInput } from "@eventer/shared";
-import type { AddAppOperatorInput, AppOperatorsPayload } from "@eventer/shared";
+import type { AddAppOperatorInput, AppOperatorCandidatesPayload, AppOperatorsPayload } from "@eventer/shared";
 import type { AppEnv } from "../types.js";
 import { requireAuth } from "../auth/session.js";
 import { isAppAdmin, isConfigAdmin } from "../auth/admin.js";
@@ -29,6 +29,13 @@ adminOperatorRoutes.use("*", requireAuth, requireAdmin, requireSameOrigin);
 
 adminOperatorRoutes.get("/", async (c) => {
   const payload: AppOperatorsPayload = { operators: await appOperatorsRepo.list() };
+  return c.json(payload);
+});
+
+/** 追加の候補（インクリメンタル検索）。管理者だけ（上の requireAdmin）。q が空なら空 */
+adminOperatorRoutes.get("/candidates", async (c) => {
+  const q = (c.req.query("q") ?? "").slice(0, 64);
+  const payload: AppOperatorCandidatesPayload = { candidates: await appOperatorsRepo.candidates(q) };
   return c.json(payload);
 });
 
