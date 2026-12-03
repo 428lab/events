@@ -84,7 +84,7 @@ publicVenueRoutes.get("/:id", async (c) => {
       }
     : null;
   // 運営権（オーナー/管理者）には連絡先・非公開住所込みで返す（編集画面用）
-  if (isManager || (user && isAppAdmin(user))) {
+  if (isManager || (user && (await isAppAdmin(user)))) {
     return c.json({
       venue: await venuesRepo.findByIdFull(venue.id),
       owner,
@@ -138,7 +138,7 @@ async function requireOwner(c: Context<AppEnv>): Promise<Response | null> {
   const ownerId = await venuesRepo.ownerId(c.req.param("id")!);
   if (!ownerId) return c.json({ error: "not_found" }, 404);
   const user = c.get("user");
-  if (ownerId !== user.id && !isAppAdmin(user)) {
+  if (ownerId !== user.id && !(await isAppAdmin(user))) {
     return c.json({ error: "forbidden" }, 403);
   }
   return null;
@@ -150,7 +150,7 @@ async function requireManager(c: Context<AppEnv>): Promise<Response | null> {
   const ownerId = await venuesRepo.ownerId(venueId);
   if (!ownerId) return c.json({ error: "not_found" }, 404);
   const user = c.get("user");
-  if (!(await isVenueManager(venueId, user.id)) && !isAppAdmin(user)) {
+  if (!(await isVenueManager(venueId, user.id)) && !(await isAppAdmin(user))) {
     return c.json({ error: "forbidden" }, 403);
   }
   return null;
@@ -228,7 +228,7 @@ venueRoutes.delete("/:id/admins/:userId", async (c) => {
   if (!ownerId) return c.json({ error: "not_found" }, 404);
   const user = c.get("user");
   const isSelf = user.id === targetId;
-  if (ownerId !== user.id && !isSelf && !isAppAdmin(user)) {
+  if (ownerId !== user.id && !isSelf && !(await isAppAdmin(user))) {
     return c.json({ error: "forbidden" }, 403);
   }
   await venueAdminsRepo.remove(venueId, targetId);
@@ -320,7 +320,7 @@ export async function getVenuePhotoImage(c: Context<AppEnv>) {
       user &&
       ((await isVenueManager(photo.venueId, user.id)) ||
         user.id === photo.userId ||
-        isAppAdmin(user));
+        (await isAppAdmin(user)));
     if (!allowed) return c.json({ error: "not_found" }, 404);
     cache = "private, max-age=0";
   }
@@ -343,7 +343,7 @@ venueRoutes.post("/:id/photos", async (c) => {
   if (!venue) return c.json({ error: "not_found" }, 404);
   const user = c.get("user");
   const isOwner =
-    (await isVenueManager(venueId, user.id)) || isAppAdmin(user);
+    (await isVenueManager(venueId, user.id)) || (await isAppAdmin(user));
   if (!isOwner) {
     if (!(await venuePhotosRepo.isEventParticipantAtVenue(venueId, user.id))) {
       return c.json({ error: "forbidden" }, 403);

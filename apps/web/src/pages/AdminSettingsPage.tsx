@@ -18,6 +18,7 @@ import {
   CHAT_RELAY_URL_PATTERN,
 } from "@eventer/shared";
 import { useIsAdmin } from "../api/hooks.js";
+import { AppOperatorsCard } from "../components/AppOperatorsCard.js";
 import {
   useAdminSettings,
   useUpdateChatRelays, useRunPurgeDeleted } from "../api/adminSettingsHooks.js";
@@ -98,6 +99,9 @@ export function AdminSettingsPage() {
         <SettingsOutlinedIcon fontSize="medium" />
         運用設定
       </Typography>
+
+      {/* 運用者（管理者）を増やす（docs/app-operators.md） */}
+      <AppOperatorsCard />
 
       <Card variant="outlined">
         <CardContent>

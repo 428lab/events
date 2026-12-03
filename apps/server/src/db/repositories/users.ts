@@ -1,3 +1,5 @@
+import { appAdminSql } from "../../auth/admin.js";
+import { adminIds } from "./eventAccessInvites.js";
 import { accountAccessRevision } from "./accessRevisions.js";
 import type { LanguageUpdateMode, User } from "@eventer/shared";
 import { batch, many, one, run, runCount } from "../client.js";
@@ -156,14 +158,12 @@ export const usersRepo = {
     return !!row;
   },
 
-  /** ADMIN_DISCORD_IDS に該当するユーザーの id 一覧（運営宛て通知用）。
-   * 猶予期間中の管理者には通知しない (#250) */
-  async listIdsByDiscordIds(discordIds: string[]): Promise<string[]> {
-    if (discordIds.length === 0) return [];
-    const placeholders = discordIds.map(() => "?").join(", ");
+  /** アプリの管理者（設定 ADMIN_DISCORD_IDS ＋ 追加された運用者）の id 一覧（運営宛て通知用）。
+   * 判定は auth/admin.ts の appAdminSql 1か所。猶予期間中の管理者には通知しない (#250) */
+  async listAppAdminIds(): Promise<string[]> {
     const rows = await many<{ id: string }>(
-      `SELECT id FROM user WHERE discord_id IN (${placeholders}) AND ${ACTIVE}`,
-      ...discordIds,
+      `SELECT u.id FROM user u WHERE ${appAdminSql("u", "?")} AND u.${ACTIVE} ORDER BY u.created_at, u.id`,
+      adminIds(),
     );
     return rows.map((r) => r.id);
   },

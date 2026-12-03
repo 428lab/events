@@ -44,7 +44,7 @@ async function canViewTimetable(eventId: string, c: Context): Promise<boolean> {
   if (event.status === "published") return true;
   const user = await currentUser(c);
   if (!user) return false;
-  if (isAppAdmin(user)) return true;
+  if (await isAppAdmin(user)) return true;
   return Boolean(await eventMembersRepo.find(eventId, user.id));
 }
 
@@ -274,7 +274,7 @@ eventScheduleRoutes.patch(
     // 許可: アプリ管理者 / イベント staff / このコマにリンクされた登壇者本人。
     // 登壇者本人でも現役メンバーであること（離脱・キャンセル済みは不可）
     const user = c.get("user");
-    if (!isAppAdmin(user)) {
+    if (!(await isAppAdmin(user))) {
       const member = await eventMembersRepo.find(eventId, user.id);
       const isSpeakerSelf = item.speakerUserId === user.id && member != null;
       if (!isSpeakerSelf && member?.role !== "staff") {

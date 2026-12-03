@@ -32,7 +32,7 @@ async function isOrganizerOfEvent(
   eventId: string,
   user: User,
 ): Promise<boolean> {
-  if (isAppAdmin(user)) return true;
+  if (await isAppAdmin(user)) return true;
   const event = await eventsRepo.findById(eventId);
   if (!event) return false;
   if (event.createdBy === user.id) return true;
@@ -122,7 +122,7 @@ venueOfferRoutes.post("/", zValidator("json", createVenueOfferInput), async (c) 
   const isOrganizer = input.eventId
     ? await isOrganizerOfEvent(input.eventId, user)
     : (await eventRequestsRepo.findById(input.requestId!))?.createdBy ===
-        user.id || isAppAdmin(user);
+        user.id || (await isAppAdmin(user));
 
   if (isVenueOwner && isOrganizer) {
     return c.json({ error: "self_match" }, 400);
@@ -232,8 +232,8 @@ venueOfferRoutes.post(
         ? offer.eventId
           ? await isOrganizerOfEvent(offer.eventId, user)
           : (await eventRequestsRepo.findById(offer.requestId!))?.createdBy ===
-              user.id || isAppAdmin(user)
-        : (await isVenueManager(offer.venueId, user.id)) || isAppAdmin(user);
+              user.id || (await isAppAdmin(user))
+        : (await isVenueManager(offer.venueId, user.id)) || (await isAppAdmin(user));
     if (!isReceiver) return c.json({ error: "forbidden" }, 403);
 
     const input = valid<RespondVenueOfferInput>(c, "json");
@@ -311,7 +311,7 @@ venueOfferRoutes.get("/for-venue/:venueId", async (c) => {
   const ownerId = await venuesRepo.ownerId(venueId);
   if (!ownerId) return c.json({ error: "not_found" }, 404);
   const user = c.get("user");
-  if (!(await isVenueManager(venueId, user.id)) && !isAppAdmin(user)) {
+  if (!(await isVenueManager(venueId, user.id)) && !(await isAppAdmin(user))) {
     return c.json({ error: "forbidden" }, 403);
   }
   const offers = await venueOffersRepo.listByVenue(venueId);
@@ -339,7 +339,7 @@ venueOfferRoutes.get("/for-request/:requestId", async (c) => {
   const req = await eventRequestsRepo.findById(c.req.param("requestId"));
   if (!req) return c.json({ error: "not_found" }, 404);
   const user = c.get("user");
-  if (req.createdBy !== user.id && !isAppAdmin(user)) {
+  if (req.createdBy !== user.id && !(await isAppAdmin(user))) {
     return c.json({ error: "forbidden" }, 403);
   }
   const offers = await venueOffersRepo.listByRequest(req.id);

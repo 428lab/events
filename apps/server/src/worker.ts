@@ -143,6 +143,7 @@ import {
   adminScheduledPublishRoutes,
 } from "./routes/adminReminders.js";
 import { adminSettingsRoutes } from "./routes/adminSettings.js";
+import { adminOperatorRoutes } from "./routes/adminOperators.js";
 import { adminAuditRoutes } from "./routes/adminAudit.js";
 import { adminKpiRoutes } from "./routes/adminKpi.js";
 import {
@@ -386,6 +387,8 @@ api.route("/admin/kpi", adminKpiRoutes);
 api.route("/admin/trending", adminTrendingRoutes);
 // アプリ全体の運用設定（チャットリレー等。app admin のみ） (#199)
 api.route("/admin/settings", adminSettingsRoutes);
+// アプリの運用者（管理者）の一覧・追加・削除（app admin のみ。docs/app-operators.md）
+api.route("/admin/operators", adminOperatorRoutes);
 // 重要操作の監査ログ（app admin のみ） (#248)
 api.route("/admin/audit-logs", adminAuditRoutes);
 // 異常行動の「要確認」リスト（app admin のみ） (#259)

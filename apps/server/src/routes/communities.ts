@@ -125,7 +125,7 @@ communityRoutes.get("/:id/kpi", async (c) => {
   if (!community) return c.json({ error: "not_found" }, 404);
   const user = c.get("user");
   const allowed =
-    isAppAdmin(user) || (await communitiesRepo.isManager(id, user.id));
+    (await isAppAdmin(user)) || (await communitiesRepo.isManager(id, user.id));
   if (!allowed) return c.json({ error: "forbidden" }, 403);
 
   const { days, sinceDay, prevSinceDay } = kpiPeriodFromQuery(c);

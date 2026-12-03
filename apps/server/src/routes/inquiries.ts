@@ -19,7 +19,6 @@ import type {
 import type { AppEnv } from "../types.js";
 import { requireAuth } from "../auth/session.js";
 import { isAppAdmin } from "../auth/admin.js";
-import { env } from "../env.js";
 import { valid, zValidator } from "../lib/validator.js";
 import { isConfirmedEventStaff } from "../auth/roles.js";
 import { gateEvent } from "../auth/eventAccess.js";
@@ -36,7 +35,7 @@ async function notifyAdminsOfInquiry(
   authorUserId: string,
 ) {
   const adminIds = (
-    await usersRepo.listIdsByDiscordIds(env.adminDiscordIds)
+    await usersRepo.listAppAdminIds()
   ).filter((id) => id !== authorUserId);
   await notificationsRepo.createForMany(
     adminIds,
@@ -84,7 +83,7 @@ async function notifyEventStaffOfInquiry(
 }
 
 const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!isAppAdmin(c.get("user"))) return c.json({ error: "forbidden" }, 403);
+  if (!(await isAppAdmin(c.get("user")))) return c.json({ error: "forbidden" }, 403);
   await next();
 };
 

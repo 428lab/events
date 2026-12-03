@@ -39,7 +39,7 @@ async function canDownloadAttendance(
 ): Promise<boolean> {
   const event = await eventsRepo.findById(eventId);
   if (!event || !(await canViewEvent(event,user))) return false;
-  if (isAppAdmin(user)) return true;
+  if (await isAppAdmin(user)) return true;
   const member = await eventMembersRepo.find(eventId, user.id);
   if (member?.role === "staff") return true;
 

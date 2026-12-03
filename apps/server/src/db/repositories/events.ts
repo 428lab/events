@@ -1,3 +1,4 @@
+import { appAdminSql } from "../../auth/admin.js";
 import { eventManagerSql, eventViewSql } from "../../auth/eventAccess.js";
 import {visibilityChangeStatements} from "./eventVisibility.js";
 import { activeManagerSql, adminIds } from "./eventAccessInvites.js";
@@ -482,7 +483,7 @@ export const eventsRepo = {
          chat_enabled, visibility, nonpublic_eligible, access_revision)
        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'individual', ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, 0, ?, 1, 1 WHERE EXISTS(SELECT 1 FROM user u WHERE u.id=? AND u.deleted_at IS NULL
          AND (? IS NULL OR EXISTS(SELECT 1 FROM event source WHERE source.id=? AND ${activeManagerSql("source","?")}))
-         AND (? IS NULL OR u.discord_id IN(SELECT value FROM json_each(?)) OR EXISTS(SELECT 1 FROM community_member cm WHERE cm.community_id=? AND cm.user_id=u.id AND cm.role IN('owner','admin'))
+         AND (? IS NULL OR ${appAdminSql("u", "?")} OR EXISTS(SELECT 1 FROM community_member cm WHERE cm.community_id=? AND cm.user_id=u.id AND cm.role IN('owner','admin'))
            OR EXISTS(SELECT 1 FROM event source WHERE source.id=? AND source.community_id=? AND ${activeManagerSql("source","?")})))`, args: [
       id,
       input.title,
@@ -569,7 +570,7 @@ export const eventsRepo = {
          registration_deadline = ?
        WHERE e.id = ? AND e.access_revision = ? AND (e.visibility=? OR e.nonpublic_eligible=1) AND ${activeManagerSql("e", "?")}
          AND (e.community_id IS ? OR ? IS NULL OR EXISTS (SELECT 1 FROM user u WHERE u.id=? AND (
-           u.discord_id IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM community_member cm
+           ${appAdminSql("u", "?")} OR EXISTS (SELECT 1 FROM community_member cm
              WHERE cm.user_id=u.id AND cm.community_id=? AND cm.role IN ('owner','admin')))))`,args:[
       next.status,
       next.communityId ?? null, next.visibility, next.startsAt, next.endsAt, next.scheduling ? 1 : 0, next.registrationDeadline, publishAt, publishAt, next.visibility,token,

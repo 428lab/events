@@ -7,7 +7,7 @@ import { kpiRepo } from "../db/repositories/kpi.js";
 import { kpiPeriodFromQuery } from "../lib/kpiPeriod.js";
 
 const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!isAppAdmin(c.get("user"))) return c.json({ error: "forbidden" }, 403);
+  if (!(await isAppAdmin(c.get("user")))) return c.json({ error: "forbidden" }, 403);
   await next();
 };
 

@@ -30,6 +30,10 @@ export const AUDIT_ACTIONS = [
   "chat_author_block",
   /** 上記の解除 (#283) */
   "chat_author_unblock",
+  /** アプリの運用者（管理者）の追加（docs/app-operators.md） */
+  "app_operator_add",
+  /** 上記の削除 */
+  "app_operator_remove",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -51,6 +55,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   content_restore: "コンテンツの復元",
   chat_author_block: "チャットの発言者の締め出し",
   chat_author_unblock: "チャットの発言者の締め出しの解除",
+  app_operator_add: "運用者の追加",
+  app_operator_remove: "運用者の削除",
 };
 
 /** 監査ログ1件。ユーザー行が消えても辿れるよう、実行時点のハンドルを持つ */

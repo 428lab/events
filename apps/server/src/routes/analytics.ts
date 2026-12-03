@@ -65,7 +65,7 @@ export async function recordEventView(c: Context<AppEnv>) {
   // 主催者/管理者自身の閲覧は水増し防止でカウントしない
   const user = await currentUser(c);
   if (user) {
-    if (isAppAdmin(user)) return c.body(null, 204);
+    if (await isAppAdmin(user)) return c.body(null, 204);
     const member = await eventMembersRepo.find(eventId, user.id);
     if (member?.role === "staff") return c.body(null, 204);
   }
@@ -117,7 +117,7 @@ analyticsRoutes.get(
 
 /** 管理者向け: 全イベント横断。/admin/stats にマウント */
 const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!isAppAdmin(c.get("user"))) return c.json({ error: "forbidden" }, 403);
+  if (!(await isAppAdmin(c.get("user")))) return c.json({ error: "forbidden" }, 403);
   await next();
 };
 

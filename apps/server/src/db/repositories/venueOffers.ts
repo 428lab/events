@@ -1,3 +1,4 @@
+import { appAdminSql } from "../../auth/admin.js";
 import {eventViewSql} from "../../auth/eventAccess.js";
 import {adminIds} from "./eventAccessInvites.js";
 import { many, one, runCount } from "../client.js";
@@ -44,7 +45,7 @@ function toOffer(r: VenueOfferRow): VenueOffer {
 }
 
 const venueManager = `(v.owner_id=u.id OR EXISTS(SELECT 1 FROM venue_admin va WHERE va.venue_id=v.id AND va.user_id=u.id))`;
-const appAdmin = `u.discord_id IN(SELECT value FROM json_each(?1))`;
+const appAdmin = appAdminSql("u", "?1");
 const organizer = `COALESCE((${appAdmin} OR e.created_by=u.id OR EXISTS(SELECT 1 FROM event_member m WHERE m.event_id=e.id AND m.user_id=u.id AND m.role='staff' AND m.status<>'canceled') OR r.created_by=u.id),0)`;
 const currentParties = `FROM user u JOIN venue v ON v.id=o.venue_id
   LEFT JOIN event e ON e.id=o.event_id LEFT JOIN event_request r ON r.id=o.request_id
