@@ -19,8 +19,12 @@ const payload = (extra = true): AppOperatorsPayload => ({
   ],
 });
 
+const cand = (id: string, name: string, isAdmin = false) => ({ id, username: id, name, avatarUrl: `https://img.example/${id}.png`, isAdmin });
 beforeEach(() => {
-  getMock.mockReset().mockResolvedValue(payload());
+  getMock.mockReset().mockImplementation(async (path: string) =>
+    path.startsWith("/admin/operators/candidates")
+      ? { candidates: [cand("shino3", "Shino3"), cand("kojira", "kojira", true)] }
+      : payload());
   postMock.mockReset();
   delMock.mockReset();
 });
@@ -45,7 +49,7 @@ describe("AppOperatorsCard", () => {
     delMock.mockResolvedValue(payload(false));
     draw();
     await screen.findByTestId("app-operators");
-    fireEvent.change(screen.getByLabelText("追加するユーザーのハンドル（@なし）"), { target: { value: "@shino" } });
+    fireEvent.change(screen.getByLabelText("追加するユーザー（名前かハンドルで検索）"), { target: { value: "@shino" } });
     fireEvent.click(screen.getByRole("button", { name: "運用者に追加" }));
     await waitFor(() => expect(postMock).toHaveBeenCalledWith("/admin/operators", { username: "shino" }));
     expect(await screen.findByText("Shino さんを運用者に追加しました。")).toBeInTheDocument();
@@ -57,5 +61,20 @@ describe("AppOperatorsCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "外す" }));
     await waitFor(() => expect(delMock).toHaveBeenCalledWith("/admin/operators/shino"));
     await waitFor(() => expect(screen.queryByRole("button", { name: "外す" })).not.toBeInTheDocument());
+  });
+
+  it("打つと候補をサーバーに問い合わせ、アイコン付きで出す。すでに運用者の人は選べない。選ぶとそのハンドルで追加する", async () => {
+    postMock.mockResolvedValue(payload());
+    draw();
+    await screen.findByTestId("app-operators");
+    const input = screen.getByLabelText("追加するユーザー（名前かハンドルで検索）");
+    fireEvent.change(input, { target: { value: "shi" } });
+    const option = await screen.findByRole("option", { name: /Shino3/ });
+    expect(getMock).toHaveBeenCalledWith("/admin/operators/candidates?q=shi");
+    expect(option.querySelector("img")?.getAttribute("src")).toBe("https://img.example/shino3.png");
+    expect(screen.getByRole("option", { name: /運用者です/ })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(option);
+    fireEvent.click(screen.getByRole("button", { name: "運用者に追加" }));
+    await waitFor(() => expect(postMock).toHaveBeenCalledWith("/admin/operators", { username: "shino3" }));
   });
 });

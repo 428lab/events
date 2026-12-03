@@ -1,4 +1,4 @@
-import type { AppOperator, AppOperatorUser } from "@eventer/shared";
+import { OPERATOR_CANDIDATE_LIMIT, type AppOperator, type AppOperatorCandidate, type AppOperatorUser } from "@eventer/shared";
 import { appAdminSql } from "../../auth/admin.js";
 import { env } from "../../env.js";
 import { many, runCount } from "../client.js";
@@ -25,6 +25,28 @@ const toUser = (id: string, username: string, globalName: string | null, avatarU
 
 /** アプリの運用者（docs/app-operators.md） */
 export const appOperatorsRepo = {
+  /** 追加の候補（管理者の画面のインクリメンタル検索）。在籍中のユーザーを、ハンドル・表示名の部分一致で引く。
+   * 前方一致を先に並べる。LIKE の % と _ はエスケープする */
+  async candidates(query: string): Promise<AppOperatorCandidate[]> {
+    const q = query.trim().replace(/^@/, "");
+    if (!q) return [];
+    // LIKE の特殊文字をエスケープする（エスケープ文字は !）。SQLite の LIKE は ASCII の大小を区別しない
+    const esc = q.replace(/[!%_]/g, (m) => `!${m}`);
+    const like = `%${esc}%`;
+    const prefix = `${esc}%`;
+    const rows = await many<{ id: string; username: string; global_name: string | null; avatar_url: string | null; is_admin: number }>(
+      `SELECT u.id, u.username, u.global_name, u.avatar_url, ${appAdminSql("u", "?")} AS is_admin
+         FROM user u
+        WHERE u.deleted_at IS NULL
+          AND (u.username LIKE ? ESCAPE '!' OR u.global_name LIKE ? ESCAPE '!')
+        ORDER BY (u.username LIKE ? ESCAPE '!' OR u.global_name LIKE ? ESCAPE '!') DESC,
+                 length(u.username), u.username
+        LIMIT ${OPERATOR_CANDIDATE_LIMIT}`,
+      adminIds(), like, like, prefix, prefix,
+    );
+    return rows.map((r) => ({ ...toUser(r.id, r.username, r.global_name, r.avatar_url), isAdmin: Boolean(r.is_admin) }));
+  },
+
   /** 管理者の一覧（設定の管理者＋追加された運用者。在籍中だけ） */
   async list(): Promise<AppOperator[]> {
     const rows = await many<OperatorRow>(

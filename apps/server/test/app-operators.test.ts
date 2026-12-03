@@ -150,4 +150,27 @@ describe("アプリの運用者", () => {
     // 管理者がほかにいれば、自分で外れられる
     expect((await remove(op.cookie, op.userId)).status).toBe(200);
   });
+
+  it("追加の候補: 管理者だけが引ける。名前・ハンドルの部分一致、退会申請中は出ない、運用者には印。% は文字として扱う", async () => {
+    const admin = await config();
+    const plain = await makeUser();
+    const target = await makeUser();
+    await env.DB.prepare("UPDATE user SET global_name = ? WHERE id = ?").bind("候補ターゲット", target.userId).run();
+    const gone = await makeUser();
+    await env.DB.prepare("UPDATE user SET global_name = ?, deleted_at = ? WHERE id = ?").bind("候補ターゲット退会", Date.now(), gone.userId).run();
+    const search = (cookie: string, q: string) => SELF.fetch(`${BASE}/api/admin/operators/candidates?q=${encodeURIComponent(q)}`, { headers: { cookie } });
+
+    expect((await search(plain.cookie, "候補")).status).toBe(403);
+    const body = (await (await search(admin.cookie, "候補ターゲ")).json()) as { candidates: { id: string; isAdmin: boolean; avatarUrl: string | null }[] };
+    expect(body.candidates.map((c) => c.id)).toEqual([target.userId]);
+    expect(body.candidates[0]!.isAdmin).toBe(false);
+    const byHandle = (await (await search(admin.cookie, `@${target.username.slice(0, 6)}`)).json()) as { candidates: { id: string }[] };
+    expect(byHandle.candidates.map((c) => c.id)).toContain(target.userId);
+    const self = (await (await search(admin.cookie, admin.username)).json()) as { candidates: { id: string; isAdmin: boolean }[] };
+    expect(self.candidates.find((c) => c.id === admin.userId)?.isAdmin).toBe(true);
+    // % はワイルドカードとして効かない
+    expect(((await (await search(admin.cookie, "%")).json()) as { candidates: unknown[] }).candidates).toEqual([]);
+    await cleanupOperators();
+  });
 });
+

@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AppOperatorsPayload, AppSettingsPayload } from "@eventer/shared";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AppOperatorCandidatesPayload, AppOperatorsPayload, AppSettingsPayload } from "@eventer/shared";
 import { api } from "./client.js";
 
 /** アプリ全体の運用設定（app admin のみ） (#199) */
@@ -39,6 +39,19 @@ export function useAppOperators(enabled: boolean) {
     queryKey: ["appOperators"],
     enabled,
     queryFn: () => api.get<AppOperatorsPayload>("/admin/operators"),
+  });
+}
+
+/** 運用者に追加する候補（インクリメンタル検索）。打つたびに取り直す（呼ぶ側で少し待ってから q を変える）。
+ * 前の結果を出したまま次を待つ（候補がちらつかない） */
+export function useAppOperatorCandidates(q: string) {
+  const query = q.trim().replace(/^@/, "");
+  return useQuery({
+    queryKey: ["appOperatorCandidates", query],
+    enabled: query.length > 0,
+    queryFn: () => api.get<AppOperatorCandidatesPayload>(`/admin/operators/candidates?q=${encodeURIComponent(query)}`),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
   });
 }
 
