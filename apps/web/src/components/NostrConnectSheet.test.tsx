@@ -10,12 +10,14 @@ import type { LoginEventSigner } from "../lib/nostr.js";
  */
 const waitForConnect = vi.fn();
 const requestSignEvent = vi.fn();
+const connectBunker = vi.fn();
 vi.mock("../lib/nostrConnect.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../lib/nostrConnect.js")>();
   return {
     ...real,
     waitForConnect: (...a: unknown[]) => waitForConnect(...a),
     requestSignEvent: (...a: unknown[]) => requestSignEvent(...a),
+    connectBunker: (...a: unknown[]) => connectBunker(...a),
   };
 });
 
@@ -75,6 +77,7 @@ beforeEach(() => {
   localStorage.clear();
   waitForConnect.mockReset();
   requestSignEvent.mockReset();
+  connectBunker.mockReset();
   startNostrSignerLogin.mockReset();
   setCoarse(true);
   setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)");
@@ -176,6 +179,44 @@ describe("NostrConnectSheet", () => {
     expect(await screen.findByText("署名アプリで署名が断られました。")).toBeInTheDocument();
     expect(props.onDone).not.toHaveBeenCalled();
     expect(loadSavedSession()).toBeNull();
+  });
+
+  it("bunker:// の URI を貼ってつなぎ、ログインの署名をして接続を覚える。形の違う URI はつながずに知らせる", async () => {
+    waitForConnect.mockImplementation((_req, opts) => pendingUntilAbort(opts));
+    const BUNKER_SESSION = { ...SESSION, remotePubkey: "cd".repeat(32), relays: ["wss://bunker.example"] };
+    connectBunker.mockResolvedValue(BUNKER_SESSION);
+    requestSignEvent.mockResolvedValue(SIGNED);
+    const props = renderSheet();
+    fireEvent.click(await screen.findByRole("button", { name: "bunker:// の URI でつなぐ" }));
+    const input = screen.getByLabelText("bunker の URI");
+
+    fireEvent.change(input, { target: { value: `bunker://${"cd".repeat(32)}?relay=ws://bunker.example` } });
+    fireEvent.click(screen.getByRole("button", { name: "つなぐ" }));
+    expect(await screen.findByText(/bunker:\/\/ の URI として読めませんでした/)).toBeInTheDocument();
+    expect(connectBunker).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: `bunker://${"cd".repeat(32)}?relay=wss://bunker.example&secret=s1` } });
+    fireEvent.click(screen.getByRole("button", { name: "つなぐ" }));
+    await waitFor(() => expect(props.onDone).toHaveBeenCalled());
+    expect(connectBunker).toHaveBeenCalledWith(
+      { remotePubkey: "cd".repeat(32), relays: ["wss://bunker.example"], secret: "s1" },
+      expect.anything(),
+    );
+    expect(requestSignEvent).toHaveBeenCalledWith(BUNKER_SESSION, expect.objectContaining({ kind: 22242 }), expect.anything());
+    expect(loadSavedSession()).toEqual(BUNKER_SESSION);
+  });
+
+  it("bunker が断ったらその旨を出し、「もう一度」で QR と URI の入力に戻る", async () => {
+    waitForConnect.mockImplementation((_req, opts) => pendingUntilAbort(opts));
+    connectBunker.mockRejectedValue(new NostrConnectError("rejected"));
+    renderSheet();
+    fireEvent.click(await screen.findByRole("button", { name: "bunker:// の URI でつなぐ" }));
+    fireEvent.change(screen.getByLabelText("bunker の URI"), { target: { value: `bunker://${"cd".repeat(32)}?relay=wss://bunker.example` } });
+    fireEvent.click(screen.getByRole("button", { name: "つなぐ" }));
+    expect(await screen.findByText("署名アプリで署名が断られました。")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    expect(await screen.findByLabelText("bunker の URI")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "署名アプリでつなぐための QR コード" })).toBeInTheDocument();
   });
 
   it("サーバーで弾かれたなど、署名アプリ以外の失敗は呼び出し元に返す", async () => {

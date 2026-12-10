@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogTitle,
   Stack,
+  TextField,
   Typography,
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
@@ -18,10 +19,13 @@ import {
   NostrConnectError,
   buildConnectRequest,
   clearSavedSession,
+  connectBunker,
+  parseBunkerUri,
   loadSavedSession,
   requestSignEvent,
   saveSession,
   waitForConnect,
+  type BunkerPointer,
   type NostrConnectSession,
 } from "../lib/nostrConnect.js";
 import {
@@ -31,14 +35,16 @@ import {
 } from "../lib/nostrSignerLogin.js";
 import { messageKey, type MessageKey } from "../lib/messageKey.js";
 
-/** 覚えた接続があるときの選択 (choose)、覚えた接続で署名 (saved)、新しくつなぐ (fresh) */
-type Mode = "choose" | "saved" | "fresh";
+/** 覚えた接続があるときの選択 (choose)、覚えた接続で署名 (saved)、新しくつなぐ (fresh)、
+ * 貼った bunker:// の URI でつなぐ (bunker) */
+type Mode = "choose" | "saved" | "fresh" | "bunker";
 
 type Phase =
   | { kind: "starting" }
   | { kind: "choose" }
   | { kind: "saved" }
   | { kind: "connect"; uri: string }
+  | { kind: "bunker" }
   | { kind: "sign" }
   // 訳す前の形で持ち、表示するときに訳す (#369)
   | { kind: "error"; message: MessageKey };
@@ -96,6 +102,23 @@ export function NostrConnectSheet({
   const [android] = useState(isAndroid);
   const [amberBusy, setAmberBusy] = useState(false);
   const [amberError, setAmberError] = useState(false);
+  // bunker:// の URI を貼ってつなぐ入口。開いたときは閉じておく（QR とボタンが主）
+  const [bunkerOpen, setBunkerOpen] = useState(false);
+  const [bunkerInput, setBunkerInput] = useState("");
+  const [bunkerInvalid, setBunkerInvalid] = useState(false);
+  const [bunker, setBunker] = useState<BunkerPointer | null>(null);
+
+  const startBunker = () => {
+    const pointer = parseBunkerUri(bunkerInput);
+    if (!pointer) {
+      setBunkerInvalid(true);
+      return;
+    }
+    setBunkerInvalid(false);
+    setBunker(pointer);
+    setMode("bunker");
+    setAttempt((n) => n + 1);
+  };
 
   // お題を取って Amber に移る。移ったらこのページは離れるので、戻すのは失敗のときだけ
   const openAmber = async () => {
@@ -116,6 +139,7 @@ export function NostrConnectSheet({
     }
     const ac = new AbortController();
     const saved = mode === "saved" ? loadSavedSession() : null;
+    const pointer = mode === "bunker" ? bunker : null;
     let connecting = false;
     const run = async () => {
       try {
@@ -123,6 +147,12 @@ export function NostrConnectSheet({
         if (saved) {
           setPhase({ kind: "saved" });
           session = saved;
+        } else if (pointer) {
+          setPhase({ kind: "bunker" });
+          connecting = true;
+          session = await connectBunker(pointer, { signal: ac.signal });
+          connecting = false;
+          setPhase({ kind: "sign" });
         } else {
           const req = buildConnectRequest(window.location.origin);
           setPhase({ kind: "connect", uri: req.uri });
@@ -172,6 +202,39 @@ export function NostrConnectSheet({
     clearSavedSession();
     setMode("fresh");
   };
+
+  const bunkerForm = (
+    <Box sx={{ width: "100%" }}>
+      {!bunkerOpen ? (
+        <Button variant="text" size="small" onClick={() => setBunkerOpen(true)}>
+          {t("login.signerBunkerOpen")}
+        </Button>
+      ) : (
+        <Stack spacing={1}>
+          <TextField
+            size="small"
+            fullWidth
+            autoComplete="off"
+            label={t("login.signerBunkerLabel")}
+            placeholder="bunker://…"
+            value={bunkerInput}
+            error={bunkerInvalid}
+            helperText={bunkerInvalid ? t("login.signerBunkerInvalid") : t("login.signerBunkerHint")}
+            onChange={(e) => {
+              setBunkerInput(e.target.value);
+              setBunkerInvalid(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") startBunker();
+            }}
+          />
+          <Button variant="outlined" disabled={!bunkerInput.trim()} onClick={startBunker}>
+            {t("login.signerBunkerConnect")}
+          </Button>
+        </Stack>
+      )}
+    </Box>
+  );
 
   const amberButton = android && (
     <>
@@ -259,6 +322,14 @@ export function NostrConnectSheet({
             <Typography variant="caption" color="text.secondary" textAlign="center">
               {t("login.signerAppRequired")}
             </Typography>
+            {bunkerForm}
+          </Stack>
+        )}
+
+        {phase.kind === "bunker" && (
+          <Stack spacing={2} alignItems="center" sx={{ py: 1 }}>
+            <CircularProgress size={32} />
+            <Typography textAlign="center">{t("login.signerBunkerWaiting")}</Typography>
           </Stack>
         )}
 
@@ -280,7 +351,17 @@ export function NostrConnectSheet({
           <Button onClick={useAnother}>{t("login.signerUseAnother")}</Button>
         )}
         {phase.kind === "error" && (
-          <Button variant="contained" onClick={() => setAttempt((n) => n + 1)}>
+          <Button
+            variant="contained"
+            onClick={() => {
+              // bunker で失敗したら、QR の画面に戻して URI を貼り直せるようにする
+              if (mode === "bunker") {
+                setBunkerOpen(true);
+                setMode("fresh");
+              }
+              setAttempt((n) => n + 1);
+            }}
+          >
             {t("common.retry")}
           </Button>
         )}

@@ -18,7 +18,7 @@ events lab は、アイディアソン／ハッカソンに限らず、あらゆ
 - フロント: React + Vite + MUI（TypeScript）
 - バックエンド: Hono on **Cloudflare Workers**（単一 Worker が SPA 配信・OG 注入・API を担当）
 - DB: **Cloudflare D1**（SQLite）+ 自前の薄いリポジトリ層 ／ 画像・動画: **R2**
-- 認証: Discord / Google / GitHub / X OAuth2 + **Bluesky (OAuth)** + **Nostr NIP-07**（複数連携可）、セッション Cookie
+- 認証: Discord / Google / GitHub / X OAuth2 + **Bluesky (OAuth)** + **Nostr**（NIP-07 拡張・署名アプリ NIP-46 / NIP-55・bunker:// の URI。複数連携可）、セッション Cookie
 - リアルタイム: 定期の取り直し（ポーリング）はしない。状態が変わったときにサーバーが Nostr の ephemeral イベントで合図を送り、開いている画面が取り直す（ビンゴは合図に番号と人数を載せる）。[docs/event-signal.md](docs/event-signal.md)
 - デプロイ: GitHub Actions（`staging` / `production` ブランチへの push で cf deploy）
 - モノレポ: pnpm workspace（`apps/web` / `apps/server` / `packages/shared`）、TypeScript 7
@@ -249,6 +249,7 @@ npx wrangler secret put NOSTR_SERVICE_KEY --env staging   # staging
 | [docs/video-upload.md](docs/video-upload.md) | 動画投稿（ブラウザ内エンコード・Range 配信） |
 | [docs/browser-live-youtube.md](docs/browser-live-youtube.md) | ブラウザから YouTube に配信する（手元の中継アプリと YouTube 連携。設計） |
 | [docs/event-signal.md](docs/event-signal.md) | 開いている画面への合図（ポーリングの代わり。Nostr ephemeral） |
+| [docs/nostr-signer-login.md](docs/nostr-signer-login.md) | Nostr の署名アプリでのログイン・連携（nostrconnect:// / Amber / bunker:// の URI） |
 | [docs/i18n-notices.md](docs/i18n-notices.md) | お知らせとメールの言語・保存される既定の文言の言語 |
 | [docs/webhooks.md](docs/webhooks.md) | コミュニティとイベントごとの Discord / Slack 通知 |
 | [docs/private-events.md](docs/private-events.md) | 限定公開・招待限定イベント |
