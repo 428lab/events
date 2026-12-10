@@ -52,6 +52,8 @@ describe("スライドの OG 画像", () => {
     const img = await SELF.fetch(`${BASE}/api/decks/${d.id}/og-image?v=${version}`);
     expect(img.status).toBe(200);
     expect(img.headers.get("content-type")).toBe("image/png");
+    // API の既定（private, no-store）で上書きされず、ルートが付けた長期キャッシュのまま
+    expect(img.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
     expect(new Uint8Array(await img.arrayBuffer()).slice(0, 8)).toEqual(PNG.slice(0, 8));
   });
 

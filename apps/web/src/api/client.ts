@@ -46,6 +46,9 @@ async function request<T>(
       method,
       headers: body ? { "Content-Type": "application/json" } : undefined,
       credentials: "include",
+      // ブラウザの保存した答えを使わない（iPhone のホーム画面アプリがログイン状態を覚えたまま出していた。
+      // 長く持たせたい画像は fetch ではなく <img> で読むので、ここでは常に問い合わせ直す）
+      cache: "no-store",
       body: body ? JSON.stringify(body) : undefined,
       signal: opts?.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined,
     });
