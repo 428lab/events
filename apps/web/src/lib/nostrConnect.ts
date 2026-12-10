@@ -1,4 +1,4 @@
-import { CHAT_RELAYS } from "@eventer/shared";
+import { CHAT_RELAYS, CHAT_RELAY_URL_PATTERN } from "@eventer/shared";
 import { createNostrConnectURI } from "nostr-tools/nip46";
 import { decrypt, encrypt, getConversationKey } from "nostr-tools/nip44";
 import { SimplePool } from "nostr-tools/pool";
@@ -27,6 +27,10 @@ import { bytesToHex, hexToBytes } from "nostr-tools/utils";
  * リレーに残っている応答を拾う。定期の確認はしない。
  *
  * 扱うのは connect（相手からの接続の応答）と sign_event だけ。
+ *
+ * もう1つの入り方として、署名サーバー（nsecBunker など）が出す `bunker://` の URI を
+ * 貼ってもらい、こちらから connect を送る形にも対応する（`parseBunkerUri` / `connectBunker`）。
+ * つないだあとは同じ `NostrConnectSession` で、同じ `requestSignEvent` を使う。
  */
 
 /** NIP-46 のやりとりに使う kind（ephemeral） */
@@ -52,7 +56,7 @@ export interface NostrConnectSession {
 }
 
 /** 署名アプリとのやりとりの失敗。画面の出し分けに使う */
-export type NostrConnectErrorCode = "timeout" | "aborted" | "rejected" | "relay";
+export type NostrConnectErrorCode = "timeout" | "aborted" | "rejected" | "relay" | "invalid_uri";
 
 export class NostrConnectError extends Error {
   constructor(public code: NostrConnectErrorCode) {
@@ -230,6 +234,105 @@ export function waitForConnect(
   );
 }
 
+/** 貼られた `bunker://` の URI を読んだもの（署名サーバーの公開鍵・リレー・secret） */
+export interface BunkerPointer {
+  remotePubkey: string;
+  relays: string[];
+  secret: string | null;
+}
+
+/** bunker の URI に入れてよいリレーの数（多すぎる URI で大量に接続しない） */
+const BUNKER_MAX_RELAYS = 5;
+
+/**
+ * `bunker://<署名サーバーの公開鍵 hex>?relay=wss://…&secret=…` を読む。
+ * 公開鍵は64桁の hex、リレーは wss:// だけ（1〜BUNKER_MAX_RELAYS 個）。形が違えば null。
+ * NIP-05（name@domain）からの解決はしない（ブラウザから知らないドメインに問い合わせることになるため）。
+ */
+export function parseBunkerUri(input: string): BunkerPointer | null {
+  const text = input.trim();
+  if (!text.toLowerCase().startsWith("bunker://")) return null;
+  const rest = text.slice("bunker://".length);
+  const q = rest.indexOf("?");
+  const pubkey = (q < 0 ? rest : rest.slice(0, q)).replace(/\/$/, "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(pubkey)) return null;
+  const params = new URLSearchParams(q < 0 ? "" : rest.slice(q + 1));
+  const relays = [...new Set(params.getAll("relay").map((r) => r.trim()))];
+  if (relays.length === 0 || relays.length > BUNKER_MAX_RELAYS) return null;
+  if (!relays.every((r) => CHAT_RELAY_URL_PATTERN.test(r))) return null;
+  const secret = params.get("secret");
+  return { remotePubkey: pubkey, relays, secret: secret ? secret : null };
+}
+
+/** 署名アプリ（署名サーバー）宛てに、NIP-44 で暗号化した 24133 を送る。どのリレーにも送れなければ "relay" */
+function sendRequest(
+  p: NostrConnectPool,
+  relays: string[],
+  clientSecretKey: Uint8Array,
+  remotePubkey: string,
+  body: { id: string; method: string; params: string[] },
+  reject: (e: Error) => void,
+): void {
+  const key = getConversationKey(clientSecretKey, remotePubkey);
+  const request = finalizeEvent(
+    {
+      kind: NOSTR_CONNECT_KIND,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: [["p", remotePubkey]],
+      content: encrypt(JSON.stringify(body), key),
+    },
+    clientSecretKey,
+  );
+  Promise.any(p.publish(relays, request)).catch(() =>
+    reject(new NostrConnectError("relay")),
+  );
+}
+
+/**
+ * 貼られた bunker の URI の署名サーバーに、こちらから connect を送ってつなぐ。
+ * 応答が "ack"（または URI の secret をそのまま返したもの）ならつながった。断られたら "rejected"。
+ * つないだ先（remotePubkey）は署名サーバーの公開鍵。本人の公開鍵とは違うことがあるが、
+ * ログインで使うのは署名済みイベントの pubkey なので、ここで get_public_key は呼ばない。
+ */
+export function connectBunker(
+  pointer: BunkerPointer,
+  { signal, timeoutMs = CONNECT_TIMEOUT_MS, pool }: WaitOptions = {},
+): Promise<NostrConnectSession> {
+  const clientSecretKey = generateSecretKey();
+  const id = bytesToHex(generateSecretKey()).slice(0, 16);
+  const since = Math.floor(Date.now() / 1000) - SINCE_SLACK_SEC;
+  const p = getPool(pool);
+  return waitFor<NostrConnectSession>({ signal, timeoutMs }, (resolve, reject) => {
+    const stop = listenResponses(
+      p,
+      pointer.relays,
+      clientSecretKey,
+      since,
+      pointer.remotePubkey,
+      (message) => {
+        if (message.id !== id) return;
+        if (message.result === "auth_url") return;
+        const ok = message.result === "ack" || (pointer.secret !== null && message.result === pointer.secret);
+        if (message.error || !ok) {
+          reject(new NostrConnectError("rejected"));
+          return;
+        }
+        resolve({
+          clientSecretKey: bytesToHex(clientSecretKey),
+          remotePubkey: pointer.remotePubkey,
+          relays: pointer.relays,
+        });
+      },
+    );
+    sendRequest(p, pointer.relays, clientSecretKey, pointer.remotePubkey, {
+      id,
+      method: "connect",
+      params: [pointer.remotePubkey, pointer.secret ?? "", LOGIN_PERMS.join(",")],
+    }, reject);
+    return stop;
+  });
+}
+
 /**
  * 接続済みの署名アプリに sign_event を頼み、署名済みのイベントを返す。
  * 署名アプリが断ったら "rejected"、どのリレーにも送れなければ "relay"。
@@ -269,26 +372,11 @@ export function requestSignEvent(
         }
       },
     );
-    const key = getConversationKey(clientSecretKey, session.remotePubkey);
-    const request = finalizeEvent(
-      {
-        kind: NOSTR_CONNECT_KIND,
-        created_at: Math.floor(Date.now() / 1000),
-        tags: [["p", session.remotePubkey]],
-        content: encrypt(
-          JSON.stringify({
-            id,
-            method: "sign_event",
-            params: [JSON.stringify(template)],
-          }),
-          key,
-        ),
-      },
-      clientSecretKey,
-    );
-    Promise.any(p.publish(session.relays, request)).catch(() =>
-      reject(new NostrConnectError("relay")),
-    );
+    sendRequest(p, session.relays, clientSecretKey, session.remotePubkey, {
+      id,
+      method: "sign_event",
+      params: [JSON.stringify(template)],
+    }, reject);
     return stop;
   });
 }

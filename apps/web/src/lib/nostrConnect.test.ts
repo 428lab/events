@@ -13,6 +13,8 @@ import {
   NostrConnectError,
   buildConnectRequest,
   clearSavedSession,
+  connectBunker,
+  parseBunkerUri,
   loadSavedSession,
   requestSignEvent,
   saveSession,
@@ -109,6 +111,55 @@ function startTestBunker(
       const clientPubkey = uri.slice("nostrconnect://".length).split("?")[0];
       reply(clientPubkey, { id: "connect-1", result: u.searchParams.get("secret") });
     },
+  };
+}
+
+/** 署名サーバー（nsecBunker など）の代わり。署名サーバーの鍵と本人の鍵が別のこともある。
+ * connect に secret が合えば ack を返し、sign_event に本人の鍵で署名する */
+function startRemoteSigner(
+  relay: FakeRelay,
+  opts: { secret?: string; separateUserKey?: boolean; refuseConnect?: boolean } = {},
+) {
+  const signerSecretKey = generateSecretKey();
+  const signerPubkey = getPublicKey(signerSecretKey);
+  const userSecretKey = opts.separateUserKey ? generateSecretKey() : signerSecretKey;
+  const received: { method: string; params: string[] }[] = [];
+  const reply = (to: string, body: Record<string, unknown>) => {
+    const key = getConversationKey(signerSecretKey, to);
+    relay.publish(
+      [],
+      finalizeEvent(
+        {
+          kind: 24133,
+          created_at: Math.floor(Date.now() / 1000),
+          tags: [["p", to]],
+          content: encrypt(JSON.stringify(body), key),
+        },
+        signerSecretKey,
+      ),
+    );
+  };
+  relay.subscribeMany([], { kinds: [24133], "#p": [signerPubkey], since: 0 }, {
+    onevent: (e) => {
+      const key = getConversationKey(signerSecretKey, e.pubkey);
+      const req = JSON.parse(decrypt(e.content, key)) as { id: string; method: string; params: string[] };
+      received.push({ method: req.method, params: req.params });
+      if (req.method === "connect") {
+        const ok = !opts.refuseConnect && (opts.secret === undefined || req.params[1] === opts.secret);
+        reply(e.pubkey, ok ? { id: req.id, result: "ack" } : { id: req.id, result: "", error: "unauthorized" });
+        return;
+      }
+      if (req.method === "sign_event") {
+        reply(e.pubkey, { id: req.id, result: JSON.stringify(finalizeEvent(JSON.parse(req.params[0]), userSecretKey)) });
+      }
+    },
+  });
+  return {
+    signerPubkey,
+    userPubkey: getPublicKey(userSecretKey),
+    received,
+    uri: (secret?: string) =>
+      `bunker://${signerPubkey}?relay=${encodeURIComponent("wss://x.kojira.io")}${secret ? `&secret=${secret}` : ""}`,
   };
 }
 
@@ -274,3 +325,49 @@ describe("覚えておく接続", () => {
     expect(loadSavedSession()).toBeNull();
   });
 });
+
+describe("bunker:// の URI でつなぐ", () => {
+  const PK = "ab".repeat(32);
+  it("公開鍵・wss のリレー・secret を読む。形が違えば null", () => {
+    expect(parseBunkerUri(`  bunker://${PK}?relay=wss://r.example&relay=wss://r2.example/x&secret=s3  `)).toEqual({
+      remotePubkey: PK,
+      relays: ["wss://r.example", "wss://r2.example/x"],
+      secret: "s3",
+    });
+    expect(parseBunkerUri(`bunker://${PK}?relay=wss://r.example`)?.secret).toBeNull();
+    expect(parseBunkerUri(`bunker://${PK}?relay=ws://r.example`)).toBeNull();
+    expect(parseBunkerUri(`bunker://${PK}?relay=https://r.example`)).toBeNull();
+    expect(parseBunkerUri(`bunker://${PK}`)).toBeNull();
+    expect(parseBunkerUri(`bunker://${"ab".repeat(31)}?relay=wss://r.example`)).toBeNull();
+    expect(parseBunkerUri(`nostrconnect://${PK}?relay=wss://r.example`)).toBeNull();
+    expect(parseBunkerUri("alice@example.com")).toBeNull();
+  });
+
+  it("connect を secret 付きで送り、ack でつながる。署名サーバーと本人の鍵が別でも、署名は本人の鍵", async () => {
+    const relay = new FakeRelay();
+    const signer = startRemoteSigner(relay, { secret: "s3", separateUserKey: true });
+    const session = await connectBunker(parseBunkerUri(signer.uri("s3"))!, { pool: relay });
+    expect(session.remotePubkey).toBe(signer.signerPubkey);
+    expect(signer.received[0]).toMatchObject({ method: "connect", params: [signer.signerPubkey, "s3", "sign_event:22242"] });
+    const signed = await requestSignEvent(session, LOGIN_TEMPLATE, { pool: relay });
+    expect(verifyEvent(signed)).toBe(true);
+    expect(signed.pubkey).toBe(signer.userPubkey);
+    expect(signed.pubkey).not.toBe(signer.signerPubkey);
+  });
+
+  it("署名サーバーが connect を断ったら rejected", async () => {
+    const relay = new FakeRelay();
+    const signer = startRemoteSigner(relay, { secret: "right" });
+    await expect(connectBunker(parseBunkerUri(signer.uri("wrong"))!, { pool: relay })).rejects.toMatchObject({ code: "rejected" });
+  });
+
+  it("応答が無ければ時間切れ（timeout）", async () => {
+    vi.useFakeTimers();
+    const relay = new FakeRelay();
+    const waiting = connectBunker(parseBunkerUri(`bunker://${PK}?relay=wss://r.example`)!, { pool: relay, timeoutMs: 1000 });
+    const result = expect(waiting).rejects.toMatchObject({ code: "timeout" });
+    await vi.advanceTimersByTimeAsync(1000);
+    await result;
+  });
+});
+
