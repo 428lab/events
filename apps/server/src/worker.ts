@@ -155,6 +155,17 @@ import { adminModerationRoutes } from "./routes/adminModeration.js";
 import { adminTrendingRoutes } from "./routes/adminTrending.js";
 
 const api = new Hono();
+// API の応答は、指定が無ければ保存させない（private, no-store）。iPhone のホーム画面アプリ（PWA）が
+// /api/auth/me の「ログイン中」を覚えたまま出し、ログアウトしても自分のアイコンが残っていた
+// （オーナー 2026-12-10）。画像など長く持たせたいものは各ルートが自分で Cache-Control を付けるので、
+// それは上書きしない（返したあとで、付いていないときだけ足す）
+api.use("*", async (c, next) => {
+  await next();
+  if (!c.res.headers.has("Cache-Control")) {
+    c.res = new Response(c.res.body, c.res);
+    c.res.headers.set("Cache-Control", "private, no-store");
+  }
+});
 // PNG denial headers must precede authentication and the global body limit.
 for (const path of ["/me/card-image", "/users/:id/card-image"])
   api.use(path, async (c, next) => { c.header("Cache-Control", "private, no-store"); c.header("Vary", "Cookie"); await next(); });
