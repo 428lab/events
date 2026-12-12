@@ -126,6 +126,20 @@ async function craftToken(
   return `mt1.${userId}.${exp}.${nonce}.${sig}`;
 }
 
+/** 詰めた形（M2 + base32）からユーザーIDを取り出す（テストで誰のQRかを見るため） */
+function compactUserId(token: string): string {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, value = 0, hex = "";
+  for (const ch of token.slice(2)) {
+    value = ((value << 5) | A.indexOf(ch)) & 0xffff;
+    bits += 5;
+    if (bits >= 8) { hex += ((value >>> (bits - 8)) & 0xff).toString(16).padStart(2, "0"); bits -= 8; }
+    if (hex.length >= 32) break;
+  }
+  const u = hex.slice(0, 32);
+  return `${u.slice(0, 8)}-${u.slice(8, 12)}-${u.slice(12, 16)}-${u.slice(16, 20)}-${u.slice(20)}`;
+}
+
 /** 取り消しトークンをサーバーと同じ方式で作る（期限切れ・別鍵のケース用） */
 async function craftUndoToken(
   scannerId: string,
@@ -227,7 +241,9 @@ describe("QRトークンの検証 (#330)", () => {
       headers: { cookie: a.cookie },
     });
     const { token, expiresAt, consumed } = (await res.json()) as MeetToken;
-    expect(token.startsWith(`mt1.${a.userId}.`)).toBe(true);
+    // QR を粗くするため、大文字と数字だけの詰めた形（M2）で出す（オーナー 2026-12-10）
+    expect(token).toMatch(/^M2[A-Z2-7]{71}$/);
+    expect(compactUserId(token)).toBe(a.userId);
     expect(consumed).toBe(false);
     // 使い切りなので有効期限は緩めでよい（その場で新規登録する人の
     // OAuth 往復に間に合わせる）。ただし無期限にはしない
@@ -265,7 +281,30 @@ describe("QRトークンの検証 (#330)", () => {
     expect((await scan(a.cookie, tampered)).status).toBe(400);
 
     expect((await scan(a.cookie, "mt1.broken")).status).toBe(400);
+    expect((await scan(a.cookie, "M2BROKENBROKENBROKEN")).status).toBe(400);
     expect(await meetCount(eventId)).toBe(0);
+  });
+
+  it("詰めた形（M2）: 1文字でも変えると400。従来の形（mt1）も読める（出したままの画面・共有済みのリンク）", async () => {
+    const owner = await makeUser();
+    const a = await makeUser();
+    const b = await makeUser();
+    const c = await makeUser();
+    const eventId = await insertEvent(owner.userId);
+    for (const u of [a, b, c]) await addMember(eventId, u.userId);
+
+    const token = await issueToken(b.cookie);
+    // 署名の部分（末尾）を1文字変える・ユーザーIDの部分（先頭）を1文字変える
+    const flip = (t: string, i: number) => t.slice(0, i) + (t[i] === "A" ? "B" : "A") + t.slice(i + 1);
+    expect((await scan(a.cookie, flip(token, token.length - 2))).status).toBe(400);
+    expect((await scan(a.cookie, flip(token, 3))).status).toBe(400);
+    // 読み取りアプリが小文字にしても同じトークンとして読める
+    expect((await scan(a.cookie, token.toLowerCase())).status).toBe(200);
+    expect(await meetCount(eventId)).toBe(1);
+
+    const legacy = await craftToken(c.userId, Math.floor(Date.now() / 1000) + 100);
+    expect((await scan(a.cookie, legacy)).status).toBe(200);
+    expect(await meetCount(eventId)).toBe(2);
   });
 
   it("自分のトークンを自分で読んでも記録されず、自分の出席も付かない", async () => {
@@ -483,7 +522,7 @@ describe("QRトークンの検証 (#330)", () => {
 
     // 他人のトークンを添えても、その人のぶんが新しく出るだけ
     const foreign = await currentToken(b.cookie, next.token);
-    expect(foreign.token.startsWith(`mt1.${b.userId}.`)).toBe(true);
+    expect(compactUserId(foreign.token)).toBe(b.userId);
   });
 
   it("使用済み記録は有効期限を過ぎたぶんが掃除される", async () => {

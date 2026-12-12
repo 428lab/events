@@ -330,7 +330,7 @@ describe("結果画面から続けて読み取る (#726)", () => {
 
     openScan();
     await waitFor(() =>
-      expect(getUserMediaMock).toHaveBeenCalledWith({ video: { facingMode: "environment" }, audio: false }),
+      expect(getUserMediaMock).toHaveBeenCalledWith({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }),
     );
     expect(screen.getByRole("button", { name: "読み取る" }).getAttribute("aria-pressed")).toBe("true");
     // 読み取り中は自分のトークンを取りに行かない
