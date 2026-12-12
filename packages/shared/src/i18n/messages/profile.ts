@@ -178,6 +178,8 @@ const ja = {
   qrScanLabel: "QRを読み取るカメラの映像",
   qrScanHint: "相手の出会いのQRを映してください",
   qrScanNotMeet: "出会いのQRではありません",
+  qrScanTorchOn: "ライトをつける",
+  qrScanTorchOff: "ライトを消す",
   qrScanCameraError:
     "カメラを使えませんでした。ブラウザの設定でカメラの使用を許可してください",
   qrScanBackToShow: "QRを見せるに戻る",
@@ -336,6 +338,8 @@ const en: Record<keyof typeof ja, string> = {
   qrScanLabel: "Camera view for scanning a QR code",
   qrScanHint: "Point the camera at the other person's meet-up QR code",
   qrScanNotMeet: "This isn't a meet-up QR code",
+  qrScanTorchOn: "Turn on the light",
+  qrScanTorchOff: "Turn off the light",
   qrScanCameraError:
     "Couldn't use the camera. Allow camera access in your browser settings.",
   qrScanBackToShow: "Back to showing my QR",

@@ -12,11 +12,14 @@ import {
   Typography,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
+import FlashlightOnIcon from "@mui/icons-material/FlashlightOn";
+import FlashlightOffIcon from "@mui/icons-material/FlashlightOff";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import QRCode from "qrcode";
 import { useMyMeetToken } from "../api/eventMeetHooks.js";
-import { useQrScanner } from "../lib/useQrScanner.js";
+import { QR_SCAN_FRAME_RATIO, useQrScanner } from "../lib/useQrScanner.js";
+import { flashAllowed, meetFeedback } from "../lib/meetFeedback.js";
 
 /**
  * 自分のQRコードを画面いっぱいに表示するダイアログ (#324)。
@@ -146,6 +149,52 @@ export function parseMeetQrUrl(text: string, origin: string): string | null {
 
 type QrMode = "show" | "scan";
 
+/** 読めた・読まれた瞬間に画面を白く一瞬光らせる。flashKey が変わるたびに1回だけ光る */
+function FlashOverlay({ flashKey }: { flashKey: number }) {
+  if (!flashKey || !flashAllowed()) return null;
+  return (
+    <Box
+      key={flashKey}
+      data-testid="meet-flash"
+      aria-hidden
+      sx={{
+        position: "fixed",
+        inset: 0,
+        bgcolor: "#ffffff",
+        pointerEvents: "none",
+        zIndex: 1,
+        animation: "meetFlash 450ms ease-out forwards",
+        "@keyframes meetFlash": { from: { opacity: 0.95 }, to: { opacity: 0 } },
+      }}
+    />
+  );
+}
+
+/** 読み取りの枠（四隅のかぎ）。読み取りで切り出す範囲（QR_SCAN_FRAME_RATIO）と同じ大きさ */
+function QrScanFrame() {
+  const corner = { position: "absolute", width: "18%", height: "18%", borderColor: "#ffffff", borderStyle: "solid", borderWidth: 0 } as const;
+  return (
+    <Box
+      aria-hidden
+      data-testid="qr-scan-frame"
+      sx={{
+        position: "absolute",
+        top: "50%",
+        left: "50%",
+        width: `${QR_SCAN_FRAME_RATIO * 100}%`,
+        height: `${QR_SCAN_FRAME_RATIO * 100}%`,
+        transform: "translate(-50%, -50%)",
+        pointerEvents: "none",
+      }}
+    >
+      <Box sx={{ ...corner, top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 8 }} />
+      <Box sx={{ ...corner, top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 8 }} />
+      <Box sx={{ ...corner, bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 8 }} />
+      <Box sx={{ ...corner, bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 8 }} />
+    </Box>
+  );
+}
+
 /** 白い読み取り面の上でも読める切り替えの色。ダークテーマの文字色を引き継がない */
 const TOGGLE_SX = {
   color: "#555555",
@@ -172,6 +221,7 @@ function MeetQrScanner({
 }) {
   const { t } = useTranslation();
   const [notMeet, setNotMeet] = useState(false);
+  const [flash, setFlash] = useState(0);
   const lastRef = useRef({ text: "", at: 0 });
   const noticeTimerRef = useRef<number | undefined>(undefined);
 
@@ -187,6 +237,9 @@ function MeetQrScanner({
       // 相手の画面が描き替わる前に同じQRが映り込んでも「使用済み」にしない
       if (token && token === ignoreToken) return;
       if (token) {
+        // 読めたことをその瞬間に知らせる（記録の画面に移る前に）
+        meetFeedback();
+        setFlash((n) => n + 1);
         onMeet(token);
         return;
       }
@@ -197,7 +250,7 @@ function MeetQrScanner({
     [onMeet, ignoreToken],
   );
 
-  const { videoRef, canvasRef, cameraError } = useQrScanner({
+  const { videoRef, canvasRef, cameraError, torchAvailable, torchOn, toggleTorch } = useQrScanner({
     enabled: active,
     onDecode: handleDecode,
   });
@@ -231,6 +284,7 @@ function MeetQrScanner({
           borderRadius: 2,
           overflow: "hidden",
           bgcolor: "#000000",
+          position: "relative",
         }}
       >
         <Box
@@ -241,7 +295,21 @@ function MeetQrScanner({
           aria-label={t("profile.qrScanLabel")}
           sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
         />
+        {/* ここに QR を入れる、の枠。読み取りはこの範囲を高めの解像度で読む */}
+        <QrScanFrame />
+        {/* 暗い会場用のライト。カメラがライトを持つとき（Android の Chrome など）だけ */}
+        {torchAvailable && (
+          <IconButton
+            onClick={toggleTorch}
+            aria-label={t(torchOn ? "profile.qrScanTorchOff" : "profile.qrScanTorchOn")}
+            aria-pressed={torchOn}
+            sx={{ position: "absolute", bottom: 8, right: 8, color: "#ffffff", bgcolor: "rgba(0,0,0,0.45)", "&:hover": { bgcolor: "rgba(0,0,0,0.6)" } }}
+          >
+            {torchOn ? <FlashlightOffIcon /> : <FlashlightOnIcon />}
+          </IconButton>
+        )}
       </Box>
+      <FlashOverlay flashKey={flash} />
       <Typography
         variant="body2"
         role="status"
@@ -288,10 +356,16 @@ export function BigQrDialog({
   // 「読み取られました」の一時表示。次の人に向け直す合図になる
   const [justRead, setJustRead] = useState(false);
 
+  // 「読まれた」の光（見せている側も、その瞬間に震える・光る・鳴る）
+  const [readFlash, setReadFlash] = useState(0);
   useEffect(() => {
     if (!meetToken) return;
     setCurrent(meetToken.token);
-    if (meetToken.consumed) setJustRead(true);
+    if (meetToken.consumed) {
+      setJustRead(true);
+      meetFeedback();
+      setReadFlash((n) => n + 1);
+    }
   }, [meetToken]);
 
   // 合図を消すタイマーは合図の状態に結びつける (#420)。
@@ -426,6 +500,7 @@ export function BigQrDialog({
                 </Stack>
               )}
             </Box>
+            <FlashOverlay flashKey={readFlash} />
             <Stack direction="row" spacing={1.5} alignItems="center">
               {avatarUrl && <Avatar src={avatarUrl} sx={{ width: 40, height: 40 }} />}
               <Box>

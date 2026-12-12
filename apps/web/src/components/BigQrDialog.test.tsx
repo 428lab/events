@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { EVENT_SIGNAL_KIND, type EventSignalSource } from "@eventer/shared";
+import QRCode from "qrcode";
 
 /**
  * 大きなQR表示 (#324 → #330)。
@@ -101,6 +102,16 @@ beforeEach(() => {
 });
 
 describe("大きなQR表示 (#330)", () => {
+  it("詰めた形（M2 + 大文字と数字）のトークンは、従来の形より QR のマスが大きい（バージョンが低い）", () => {
+    // 本番のオリジンで、同じ中身（UUID・秒・nonce・128ビットの署名）を並べて測る
+    const origin = "https://events.kojira.io";
+    const legacy = "mt1.f59621b0-d456-4883-99ae-ee7ca57da85d.1796000000.0123456789abcdef.0123456789abcdef0123456789abcdef";
+    const compact = "M2" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".repeat(3).slice(0, 71);
+    const v = (token: string) => QRCode.create(buildMeetQrUrl(token, origin), { errorCorrectionLevel: "M" }).version;
+    expect(v(legacy)).toBe(7);
+    expect(v(compact)).toBe(5);
+  });
+
   it("飛び先は読み取り確定用の入口で、トークンはURLとして安全にエスケープする", () => {
     expect(buildMeetQrUrl("mt1.u.1.ab", "https://example.test")).toBe(
       "https://example.test/m/mt1.u.1.ab",
@@ -176,6 +187,9 @@ describe("大きなQR表示 (#330)", () => {
       expect(getMock).toHaveBeenCalledTimes(1);
 
       // 読まれたら合図が来る。表示中のトークンを添えて問い合わせ、次のぶんに描き替える
+      const vibrate = vi.fn();
+      Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
+      expect(vibrate).not.toHaveBeenCalled();
       getMock.mockResolvedValue(token("bbbb", true));
       await fireSignal();
       await act(async () => { await vi.advanceTimersByTimeAsync(50); });
@@ -185,6 +199,10 @@ describe("大きなQR表示 (#330)", () => {
       );
       expect(screen.getByTestId("big-qr").getAttribute("data-qr-url")).toContain("bbbb");
       expect(screen.getByText(/読み取られました/)).toBeTruthy();
+      // 見せている側も、読まれた瞬間に震える・光る
+      expect(vibrate).toHaveBeenCalledWith(60);
+      expect(screen.getByTestId("meet-flash")).toBeTruthy();
+      delete (navigator as { vibrate?: unknown }).vibrate;
     } finally {
       vi.useRealTimers();
     }
@@ -339,6 +357,41 @@ describe("出会いのQR画面の読み取り (#704)", () => {
     expect(parseMeetQrUrl("https://example.test/users/sanka", origin)).toBeNull();
     expect(parseMeetQrUrl("https://example.test/m/a/b", origin)).toBeNull();
     expect(parseMeetQrUrl("evt1.abc", origin)).toBeNull();
+    // 詰めた形もそのまま通す（中身の確かめはサーバー）
+    expect(parseMeetQrUrl("https://example.test/m/M2ABC234", origin)).toBe("M2ABC234");
+  });
+
+  it("出会いのQRを読めたら、その瞬間に震えて光る（記録の画面に移る前）", async () => {
+    const vibrate = vi.fn();
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
+    renderDialog(true, vi.fn());
+    switchTo("読み取る");
+    scanned = `${window.location.origin}/m/M2ABCDEFGH`;
+    await waitFor(() => expect(screen.getByTestId("meet-page").textContent).toBe("M2ABCDEFGH"));
+    expect(vibrate).toHaveBeenCalledWith(60);
+    delete (navigator as { vibrate?: unknown }).vibrate;
+  });
+
+  it("読み取りの枠を出し、ライトはカメラが持つときだけ出す", async () => {
+    const applyConstraints = vi.fn().mockResolvedValue(undefined);
+    getUserMediaMock.mockResolvedValue({
+      getTracks: () => [{ stop: stopMock }],
+      getVideoTracks: () => [{ getCapabilities: () => ({ torch: true }), applyConstraints }],
+    });
+    renderDialog(true, vi.fn());
+    switchTo("読み取る");
+    expect(await screen.findByTestId("qr-scan-frame")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "ライトをつける" }));
+    await waitFor(() => expect(applyConstraints).toHaveBeenCalledWith({ advanced: [{ torch: true }] }));
+    expect(await screen.findByRole("button", { name: "ライトを消す" })).toBeTruthy();
+  });
+
+  it("ライトを持たないカメラ（iPhone のブラウザなど）ではライトのボタンを出さない", async () => {
+    renderDialog(true, vi.fn());
+    switchTo("読み取る");
+    await waitFor(() => expect(getUserMediaMock).toHaveBeenCalled());
+    expect(await screen.findByTestId("qr-scan-frame")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ライトをつける" })).toBeNull();
   });
 
   it("既定は「QRを見せる」で、カメラは起動しない", async () => {
@@ -356,7 +409,7 @@ describe("出会いのQR画面の読み取り (#704)", () => {
     switchTo("読み取る");
 
     await waitFor(() =>
-      expect(getUserMediaMock).toHaveBeenCalledWith({ video: { facingMode: "environment" }, audio: false }),
+      expect(getUserMediaMock).toHaveBeenCalledWith({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }),
     );
     expect(screen.queryByTestId("big-qr")).toBeNull();
     expect(screen.getByLabelText("QRを読み取るカメラの映像")).toBeTruthy();
@@ -449,7 +502,7 @@ describe("出会いのQR画面の読み取り (#704)", () => {
     it("initialMode=\"scan\" で開くとすぐカメラを起動し、トークンは取りに行かない", async () => {
       renderDialog(true, () => {}, { initialMode: "scan" });
       await waitFor(() =>
-        expect(getUserMediaMock).toHaveBeenCalledWith({ video: { facingMode: "environment" }, audio: false }),
+        expect(getUserMediaMock).toHaveBeenCalledWith({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }),
       );
       expect(screen.getByRole("button", { name: "読み取る" }).getAttribute("aria-pressed")).toBe("true");
       expect(screen.queryByTestId("big-qr")).toBeNull();

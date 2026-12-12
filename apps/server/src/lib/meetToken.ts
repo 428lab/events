@@ -107,6 +107,85 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/**
+ * QR に載せる詰めた形 `M2<base32>`（オーナー 2026-12-10「出会いのQRを読みやすく」）。
+ *
+ * 中身は mt1 と**同じトークン**（同じ userId・exp・nonce・同じ署名）を、バイト列にして
+ * base32（RFC 4648 の大文字と 2–7）で書いただけ。署名の入力（`meet:<userId>:<exp>:<nonce>`）も
+ * 切り詰め方（HMAC-SHA256 の先頭16バイト＝128ビット）も変えないので、確かさは mt1 と同じ:
+ * 使い切り（nonce）・10分で切れる（exp）・署名は SESSION_SECRET の HMAC。
+ *
+ * 大文字と数字だけにするのは、QR の英数字モード（1文字5.5ビット）に乗せるため。base64url は
+ * 小文字と記号を含んでバイトモード（1文字8ビット）になり、文字数は短くても QR は細かくなる。
+ * 実測（events.kojira.io、誤り訂正 M）: mt1 はバージョン7（45マス角）、M2 はバージョン5（37マス角）。
+ *
+ * 並び: userId（UUID 16バイト）・exp（秒、4バイト big-endian）・nonce（8バイト）・署名（16バイト）
+ * ＝44バイト → base32 で71文字。userId が UUID でないときは詰められないので mt1 のまま出す。
+ */
+const COMPACT_PREFIX = "M2";
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const COMPACT_BYTES = 16 + 4 + 8 + SIG_HEX_LEN / 2;
+
+const hexToBytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (h) => parseInt(h, 16));
+const bytesToHex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+function base32Encode(bytes: Uint8Array): string {
+  let out = "", bits = 0, value = 0;
+  for (const b of bytes) {
+    value = (value << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      out += B32[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out;
+}
+
+/** 読めない文字・長さ違いは null。小文字で来ても読む（読み取りアプリが小文字にすることがある） */
+function base32Decode(text: string, length: number): Uint8Array | null {
+  const out = new Uint8Array(length);
+  let bits = 0, value = 0, i = 0;
+  for (const ch of text.toUpperCase()) {
+    const v = B32.indexOf(ch);
+    if (v < 0) return null;
+    value = ((value << 5) | v) & 0xffff;
+    bits += 5;
+    if (bits >= 8) {
+      if (i >= length) return null;
+      out[i++] = (value >>> (bits - 8)) & 0xff;
+      bits -= 8;
+    }
+  }
+  return i === length ? out : null;
+}
+
+function toCompact(userId: string, exp: number, nonce: string, sig: string): string | null {
+  if (!UUID_RE.test(userId) || !/^[0-9a-f]{16}$/.test(nonce) || sig.length !== SIG_HEX_LEN) return null;
+  const bytes = new Uint8Array(COMPACT_BYTES);
+  bytes.set(hexToBytes(userId.replace(/-/g, "")), 0);
+  new DataView(bytes.buffer).setUint32(16, exp);
+  bytes.set(hexToBytes(nonce), 20);
+  bytes.set(hexToBytes(sig), 28);
+  return COMPACT_PREFIX + base32Encode(bytes);
+}
+
+/** M2 を mt1 と同じ部品に戻す。形が違えば null（署名はここでは見ない） */
+function fromCompact(token: string): { userId: string; exp: number; nonce: string; sig: string } | null {
+  if (token.slice(0, 2).toUpperCase() !== COMPACT_PREFIX) return null;
+  const bytes = base32Decode(token.slice(2), COMPACT_BYTES);
+  if (!bytes) return null;
+  const u = bytesToHex(bytes.subarray(0, 16));
+  return {
+    userId: `${u.slice(0, 8)}-${u.slice(8, 12)}-${u.slice(12, 16)}-${u.slice(16, 20)}-${u.slice(20)}`,
+    exp: new DataView(bytes.buffer).getUint32(16),
+    nonce: bytesToHex(bytes.subarray(20, 28)),
+    sig: bytesToHex(bytes.subarray(28)),
+  };
+}
+
 export async function createMeetToken(
   userId: string,
   now = Date.now(),
@@ -118,7 +197,9 @@ export async function createMeetToken(
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
   const sig = await hmacHex(`meet:${userId}:${exp}:${nonce}`);
-  return { token: `mt1.${userId}.${exp}.${nonce}.${sig}`, expiresAt: exp * 1000 };
+  // QR を粗くするため詰めた形で出す。詰められない userId のときだけ従来の形
+  const token = toCompact(userId, exp, nonce, sig) ?? `mt1.${userId}.${exp}.${nonce}.${sig}`;
+  return { token, expiresAt: exp * 1000 };
 }
 
 export type MeetTokenVerifyResult =
@@ -126,18 +207,28 @@ export type MeetTokenVerifyResult =
   | { ok: false; reason: "invalid" | "expired" };
 
 /** 署名と有効期限だけを検証する（使用済みかは見ない）。
- * 「自分自身のQR」等を消費前に弾けるよう、consume とは分けている */
+ * 「自分自身のQR」等を消費前に弾けるよう、consume とは分けている。
+ * 詰めた形（M2）と従来の形（mt1。出したままの画面・共有済みのリンク）の両方を受ける */
 export async function verifyMeetToken(
   token: string,
   now = Date.now(),
 ): Promise<MeetTokenVerifyResult> {
-  // userId は UUID（"." を含まない）なので "." split で安全に分解できる
-  const parts = token.split(".");
-  if (parts.length !== 5 || parts[0] !== "mt1") {
-    return { ok: false, reason: "invalid" };
+  let userId: string, exp: number, nonce: string, sig: string;
+  const compact = fromCompact(token);
+  if (compact) {
+    ({ userId, exp, nonce, sig } = compact);
+  } else {
+    // userId は UUID（"." を含まない）なので "." split で安全に分解できる
+    const parts = token.split(".");
+    if (parts.length !== 5 || parts[0] !== "mt1") {
+      return { ok: false, reason: "invalid" };
+    }
+    const [, u, expStr, n, s] = parts;
+    userId = u!;
+    exp = Number(expStr);
+    nonce = n!;
+    sig = s!;
   }
-  const [, userId, expStr, nonce, sig] = parts;
-  const exp = Number(expStr);
   if (!userId || !Number.isInteger(exp) || !nonce || !sig) {
     return { ok: false, reason: "invalid" };
   }
