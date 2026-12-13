@@ -7,9 +7,12 @@ import {
   AVATAR,
   CARD_H,
   CARD_W,
+  BADGE_MAX_W,
   MARGIN_X,
   NAME_MAX_W,
   QR,
+  STATS_MAX_W,
+  STATS_MAX_W_WITH_BADGES,
 } from "./cardLayout.js";
 import {
   CARD_THEMES,
@@ -62,6 +65,19 @@ export function LicenseCardSvg({
   useEffect(() => setAvatarFailed(false), [card.avatarUrl]);
   const statsParts = [`HOSTED ${card.hosted}`, `TALKS ${card.spoken}`];
   if (card.attendRate != null) statsParts.push(`ATTEND ${card.attendRate}%`);
+  const statsText = statsParts.join(" ・ ");
+  // 実績の行は、バッジの列（x=404）の手前で止める。字の大きさが固定だと「ATTEND 100%」まで
+  // 並んだときにバッジ名へ重なっていた（オーナー 2026-12-12）。バッジが無いときはパネル幅いっぱい使える
+  const statsSize = fitFontSize(
+    card.topBadge ? STATS_MAX_W_WITH_BADGES : STATS_MAX_W,
+    textUnits(statsText),
+    11,
+    18,
+  );
+  // 代表バッジ名もパネルの右端で止める（字間 1 の分を 1 文字あたり 0.07em 足して見積もる）
+  const topBadgeSize = card.topBadge
+    ? fitFontSize(BADGE_MAX_W, textUnits(card.topBadge) + [...card.topBadge].length * 0.07, 10, 15)
+    : 15;
   // 長い表示名・バッジ名はパネル幅に収まるよう縮小（モックは kojira / FIRST HOST 想定）。
   // 段階だと極端な長さで破綻するので、長さから連続的にサイズを決める（cardText.ts）
   const nameSize = fitFontSize(NAME_MAX_W, textUnits(card.name), 16, 72);
@@ -252,8 +268,8 @@ export function LicenseCardSvg({
           <text x={160} y={98} fontFamily={FONT_MONO} fontSize={20} fill={INK_SUB}>
             XP {card.xp}
           </text>
-          <text x={28} y={136} fontFamily={FONT_MONO} fontSize={18} fill="#232B4D">
-            {statsParts.join(" ・ ")}
+          <text x={28} y={136} fontFamily={FONT_MONO} fontSize={statsSize} fill="#232B4D">
+            {statsText}
           </text>
           {card.topBadge && (
             <>
@@ -288,7 +304,7 @@ export function LicenseCardSvg({
                 x={404}
                 y={card.totalBadges > 6 ? 138 : 112}
                 fontFamily={FONT_SANS}
-                fontSize={15}
+                fontSize={topBadgeSize}
                 fontWeight={700}
                 fill="#A8720A"
                 letterSpacing={1}

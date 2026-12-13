@@ -24,3 +24,10 @@ export const QR = { x: 823, y: 408, size: 170 } as const;
 
 /** 表示名とハンドルを収める幅 */
 export const NAME_MAX_W = 742;
+
+/** プロフィールパネル（幅620）の中の文字幅。実績の行は x=28 から、バッジの列は x=404 から始まる */
+export const STATS_MAX_W = 620 - 28 * 2;
+/** バッジがあるとき、実績の行はバッジの列の手前（16 空ける）で止める */
+export const STATS_MAX_W_WITH_BADGES = 404 - 28 - 16;
+/** 代表バッジ名はパネルの右端（内側 20）で止める */
+export const BADGE_MAX_W = 620 - 404 - 20;
