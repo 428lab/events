@@ -10,7 +10,7 @@ import {
 import { LicenseCardSvg } from "./LicenseCardSvg.js";
 import { toCardData, type CardProfile } from "./cardData.js";
 import { charUnits, fitFontSize, textUnits } from "./cardText.js";
-import { AVATAR, MARGIN_X, NAME_MAX_W, QR } from "./cardLayout.js";
+import { AVATAR, BADGE_MAX_W, MARGIN_X, NAME_MAX_W, QR, STATS_MAX_W_WITH_BADGES } from "./cardLayout.js";
 import { BG_VARIANTS, CARD_THEMES, type CardBgVariant } from "./cardTheme.js";
 
 /**
@@ -126,6 +126,39 @@ describe("座標定数 (#466)", () => {
     const dx = Number(/translate\(([-\d.]+),/.exec(last.getAttribute("transform")!)![1]);
     const w = Number(last.querySelector("rect[rx='14']")!.getAttribute("width"));
     expect(MARGIN_X + dx + w).toBeLessThanOrEqual(QR.x);
+  });
+});
+
+describe("プロフィールパネルの文字が重ならない（オーナー 2026-12-12）", () => {
+  // kojira のカードで「ATTEND 100%」が代表バッジ名に重なっていた。実績の行とバッジ名を、
+  // それぞれの枠に収まる大きさにする
+  const textOf = (c: HTMLElement, pred: (t: string) => boolean) =>
+    [...c.querySelectorAll("text")].find((t) => pred(t.textContent ?? ""))!;
+  const widthOf = (el: Element) => textUnits(el.textContent ?? "") * Number(el.getAttribute("font-size"));
+
+  it("実績の行（HOSTED・TALKS・ATTEND 100%）はバッジの列の手前で止まる", () => {
+    const busy: CardProfile = {
+      ...profile,
+      participation: { attended: 120, noShow: 0, hosted: 130, spoken: 120 },
+      gamification: {
+        level: 6,
+        xp: 1700,
+        badges: Array.from({ length: 7 }, () => ({ key: "super_connector", tier: 1 })),
+      },
+    };
+    const c = draw(busy);
+    const stats = textOf(c, (t) => t.startsWith("HOSTED"));
+    expect(stats.textContent).toContain("ATTEND 100%");
+    expect(widthOf(stats)).toBeLessThanOrEqual(STATS_MAX_W_WITH_BADGES);
+    // 小さくしすぎない（読める大きさ）
+    expect(Number(stats.getAttribute("font-size"))).toBeGreaterThanOrEqual(11);
+  });
+
+  it("代表バッジ名はパネルの右端を越えない", () => {
+    const c = draw({ ...profile, gamification: { level: 6, xp: 1700, badges: [{ key: "super_connector", tier: 1 }] } });
+    const badge = [...c.querySelectorAll("text")].find((t) => t.getAttribute("fill") === "#A8720A")!;
+    const text = badge.textContent ?? "";
+    expect(widthOf(badge) + [...text].length * 0.07 * Number(badge.getAttribute("font-size"))).toBeLessThanOrEqual(BADGE_MAX_W);
   });
 });
 
